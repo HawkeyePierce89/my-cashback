@@ -661,14 +661,14 @@ The editor and confirmation holders observe `session.currentMonth`.
 
 ### Task 16: Update documentation
 
-- [ ] update `README.md`:
+- [x] update `README.md`:
   - describe `:shared` as the real app;
   - add the new dependencies and their reasons, including why `:shared` enables Android resources;
   - explain how to run the tests, including that the Compose UI tests run on the iOS simulator in `allTests` and that `verifyNoHardcodedText` is part of the build;
   - describe what the `:shared` tests cover;
   - state that the launcher name "My Cashback" is the brand name and the one exception to the Russian-only interface rule;
   - remove the placeholder wording
-- [ ] create `docs/ui.md`:
+- [x] create `docs/ui.md`:
   - the screens and their behaviour;
   - the navigation routes and back handling on each platform, including that the back arrow, system back and the iOS edge-swipe share the holder's leave request;
   - the state-holder pattern, `AppSession`, `AppClock`, the foreground cleanup and its `cleanedMonth` completion signal;
@@ -676,8 +676,8 @@ The editor and confirmation holders observe `session.currentMonth`.
   - the string resources and the no-hard-coded-text check;
   - the `ScreenshotSource` contract the next stage must implement, and how to pass it to `App`;
   - how to run the UI tests
-- [ ] update `docs/storage.md` with the new reads, `replaceRule`, `CategoryCatalog`, the `ConfirmedEntry` import contract, the skipping of unparseable percents and the public test factory. Cross-link `docs/import.md` to the new contract.
-- [ ] the project has no AGENTS.md or CLAUDE.md. Make all changes in the files that hold the content.
+- [x] update `docs/storage.md` with the new reads, `replaceRule`, `CategoryCatalog`, the `ConfirmedEntry` import contract, the skipping of unparseable percents and the public test factory. Cross-link `docs/import.md` to the new contract.
+- [x] the project has no AGENTS.md or CLAUDE.md. Make all changes in the files that hold the content.
 
 ## Post-Completion
 

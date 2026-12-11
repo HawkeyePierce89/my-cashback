@@ -8,7 +8,7 @@ CashbackImport.entries(pages: List<OcrPage>): List<ImportedEntry>
 
 Each `OcrPage` is one OCR pass over one screenshot, as defined in [Parser input](parser-input.md). Pass the pages in the order the user took the screenshots.
 
-After the user confirms the list, `CashbackStore.saveImport` saves it as the bank's rules for the import month. The store saves every entry it is given, so pass only the confirmed (selected) entries. See [Local storage](storage.md#saving-an-import).
+`ImportedEntry` is not what the store saves. The confirmation screen (see [App screens](ui.md#import-confirmation)) starts each row from an entry and lets the user check, edit, remove and add rows. Each checked row then becomes a `ConfirmedEntry(category, recognizedName, percent, upTo)`, and `CashbackStore.saveImport` saves those rows as the bank's rules for the import month. The rule's identity and display name come from the confirmed `category` (`Known(categoryId)` for a known entry, `FreeText(displayName)` otherwise, or whatever the user edited it to). `recognizedName` is kept as provenance only. The store saves every entry it is given, so the screen passes only the checked rows. See [Saving an import](storage.md#saving-an-import).
 
 ## ImportedEntry
 
