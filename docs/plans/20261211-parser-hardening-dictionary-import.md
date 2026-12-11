@@ -248,19 +248,19 @@ All of this stage stays inside `:core`, which remains pure Kotlin. There are thr
 - Modify: `core/src/commonMain/kotlin/ws/karmanov/mycashback/core/parser/CashbackEntry.kt` (make it internal)
 - Modify: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/parser/CashbackParserTest.kt`
 - Modify: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/parser/SelectionClassifierTest.kt`
-- [ ] Make `CashbackParser` and `CashbackEntry` internal.
-- [ ] Add `parsePages(pages: List<OcrPage>): List<CashbackEntry>`:
+- [x] Make `CashbackParser` and `CashbackEntry` internal.
+- [x] Add `parsePages(pages: List<OcrPage>): List<CashbackEntry>`:
   - per page: classify, continuation, entries, reading order;
   - concatenate in page order;
   - one `SelectionClassifier.selected` call over all entries;
   - no dedupe.
-- [ ] `parse(page)` = `parsePages(listOf(page)).distinctBy { key to percent }`.
-- [ ] Keep `mergeImports` and its existing `CashbackParserTest` methods unchanged in this task. They are removed and migrated in task 6.
-- [ ] Tests:
+- [x] `parse(page)` = `parsePages(listOf(page)).distinctBy { key to percent }`.
+- [x] Keep `mergeImports` and its existing `CashbackParserTest` methods unchanged in this task. They are removed and migrated in task 6.
+- [x] Tests:
   - a two-page import where page 2 holds only dimmed rows: page 2 entries are not selected; each page parsed alone is all selected (the stage 1 behaviour, documented as the wrong result);
   - a single page through `parsePages` equals `parse` before dedupe;
   - empty page list → empty.
-- [ ] Run `./gradlew :core:allTests :shared:allTests`. It must pass before task 6.
+- [x] Run `./gradlew :core:allTests :shared:allTests`. It must pass before task 6.
 
 ### Task 6: Import entry point and import fixtures
 

@@ -169,6 +169,41 @@ class CashbackParserTest {
         assertTrue(CashbackParser.mergeImports(listOf(emptyList(), emptyList())).isEmpty())
     }
 
+    // --- several pages ------------------------------------------------------------------------------
+
+    @Test
+    fun pagesAreConcatenatedInPageOrderEachInReadingOrderWithDuplicatesKept() {
+        val first = pxPage(pxLine("3% Аптеки", 40, 200, 300, 230), pxLine("5% Такси", 40, 100, 300, 130))
+        val second = pxPage(pxLine("2% Кино", 40, 300, 300, 330), pxLine("3% Аптеки", 40, 100, 300, 130))
+        assertEquals(
+            listOf("Такси" to "5", "Аптеки" to "3", "Аптеки" to "3", "Кино" to "2"),
+            namesAndPercents(CashbackParser.parsePages(listOf(first, second))),
+        )
+    }
+
+    @Test
+    fun aSinglePageThroughParsePagesIsParseBeforeDedupe() {
+        val page = pxPage(
+            pxLine("до 5% Такси", 40, 100, 300, 130),
+            pxLine("3% Аптеки", 40, 200, 300, 230, brightness = 0.1),
+            pxLine("5% Такси", 40, 300, 300, 330),
+        )
+        val all = CashbackParser.parsePages(listOf(page))
+        assertEquals(listOf("Такси" to "5", "Аптеки" to "3", "Такси" to "5"), namesAndPercents(all))
+        assertEquals(CashbackParser.parse(page), all.distinctBy { it.key to it.percent })
+
+        for (case in listOf("duplicates", "light-theme-selection", "dark-theme-single-group", "wrap-stacked-tile", "noise-mix")) {
+            val fixture = syntheticPage(case)
+            assertEquals(CashbackParser.parse(fixture), CashbackParser.parsePages(listOf(fixture)).distinctBy { it.key to it.percent }, case)
+        }
+    }
+
+    @Test
+    fun noPagesYieldNoEntries() {
+        assertTrue(CashbackParser.parsePages(emptyList()).isEmpty())
+        assertTrue(CashbackParser.parsePages(listOf(pxPage(), OcrPage(0, 0, listOf(pxLine("5% Такси", 40, 100, 300, 130))))).isEmpty())
+    }
+
     // --- empty pages ---------------------------------------------------------------------------------
 
     @Test

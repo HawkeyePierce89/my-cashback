@@ -141,6 +141,44 @@ class SelectionClassifierTest {
         assertEquals(listOf("Такси" to false, "Аптеки" to true), entries.map { it.name to it.selected })
     }
 
+    // --- across the pages of one import ----------------------------------------------------------------
+
+    private val brightPage = pxPage(
+        pxLine("5% Такси", 40, 100, 300, 130, brightness = 0.8),
+        pxLine("3% Аптеки", 40, 200, 300, 230, brightness = 0.82),
+    )
+
+    private val dimmedPage = pxPage(
+        pxLine("4% Кино", 40, 100, 300, 130, brightness = 0.15),
+        pxLine("2% Отели", 40, 200, 300, 230, brightness = 0.17),
+    )
+
+    @Test
+    fun aPageOfOnlyDimmedRowsIsNotSelectedWhenParsedWithTheRestOfTheImport() {
+        val entries = CashbackParser.parsePages(listOf(brightPage, dimmedPage))
+        assertEquals(
+            listOf("Такси" to true, "Аптеки" to true, "Кино" to false, "Отели" to false),
+            entries.map { it.name to it.selected },
+        )
+    }
+
+    @Test
+    fun eachPageParsedAloneIsAllSelected() {
+        // The stage 1 behaviour, and the wrong result for an import: a page holding only dimmed rows
+        // is one tight brightness group, so on its own every row looks selected.
+        assertTrue(CashbackParser.parse(brightPage).all { it.selected })
+        assertTrue(CashbackParser.parse(dimmedPage).all { it.selected })
+        assertEquals(2, CashbackParser.parse(dimmedPage).size)
+    }
+
+    @Test
+    fun anEntryWithoutBrightnessOnAnyPageSelectsTheWholeImport() {
+        val noBrightness = pxPage(pxLine("1% Все покупки", 40, 100, 300, 130, brightness = null))
+        val entries = CashbackParser.parsePages(listOf(brightPage, dimmedPage, noBrightness))
+        assertEquals(5, entries.size)
+        assertTrue(entries.all { it.selected })
+    }
+
     @Test
     fun lightThemeFixtureDimsThePaleRows() {
         val entries = CashbackParser.parse(syntheticPage("light-theme-selection"))

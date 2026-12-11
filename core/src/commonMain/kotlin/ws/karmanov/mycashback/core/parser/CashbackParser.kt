@@ -16,21 +16,34 @@ import ws.karmanov.mycashback.core.category.CategoryDictionary
  *    lines are dropped, which removes headings, buttons and captions;
  * 6. flag the base rate (see [isBaseRate]);
  * 7. sort into reading order (see [readingOrder]);
- * 8. mark selection from brightness: dimmed entries are kept but not selected (see [SelectionClassifier]);
- * 9. remove duplicates: identity is `(key, percent)`, and the first entry in reading order wins
- *    together with its flags and display name.
+ * 8. concatenate the pages of one import in page order (see [parsePages]);
+ * 9. mark selection from brightness once over every entry of the import: dimmed entries are kept but
+ *    not selected (see [SelectionClassifier]). A page holding only dimmed rows is therefore told
+ *    apart from a page holding only selected ones;
+ * 10. for a single page ([parse]), remove duplicates: identity is `(key, percent)`, and the first
+ *    entry in reading order wins together with its flags and display name.
  *
  * Nothing throws: odd input yields an empty list or a partial result.
  */
-object CashbackParser {
+internal object CashbackParser {
 
     /** The cashback entries on [page], in reading order, without duplicates. */
-    fun parse(page: OcrPage): List<CashbackEntry> {
-        val segments = LineClassifier.classify(page)
-        val lineHeight = medianLineHeight(segments)
-        val entries = readingOrder(parsedEntries(segments, lineHeight), lineHeight)
+    fun parse(page: OcrPage): List<CashbackEntry> =
+        parsePages(listOf(page)).distinctBy { it.key to it.percent }
+
+    /**
+     * The cashback entries of every page of one import: each page in reading order, the pages in
+     * the given order, duplicates included. Selection is decided once over all of them, so the
+     * brightness of every screenshot of the import counts.
+     */
+    fun parsePages(pages: List<OcrPage>): List<CashbackEntry> {
+        val entries = pages.flatMap { page ->
+            val segments = LineClassifier.classify(page)
+            val lineHeight = medianLineHeight(segments)
+            readingOrder(parsedEntries(segments, lineHeight), lineHeight)
+        }
         val selected = SelectionClassifier.selected(entries.map { it.brightness })
-        return entries.zip(selected, ParsedEntry::toEntry).distinctBy { it.key to it.percent }
+        return entries.zip(selected, ParsedEntry::toEntry)
     }
 
     /**
