@@ -31,6 +31,14 @@ class PaddlePreprocessingTest {
     }
 
     @Test
+    fun aWideImageIsBoundedByTheLongestInputSide() {
+        // 1080 × 40 would be enlarged to 19872 × 736; the longest side stops at 3200.
+        assertEquals(Size(3200, 128), PaddleDetector.detectorInputSize(1080, 40))
+        // The shortest last tile of a tall 1080-wide capture (271 rows) is not affected.
+        assertEquals(Size(2944, 736), PaddleDetector.detectorInputSize(1080, 271))
+    }
+
+    @Test
     fun boxesAreReadTopToBottomThenLeftToRightWithinALine() {
         val boxes = listOf(
             PixelRect(100.0, 50.0, 150.0, 60.0),

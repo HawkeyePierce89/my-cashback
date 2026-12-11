@@ -131,6 +131,9 @@ class PaddleOcrEngine(private val models: OcrModelSource) {
         } catch (e: Exception) {
             Log.w(TAG, "The screenshot could not be read", e)
             null
+        } catch (e: OutOfMemoryError) {
+            Log.w(TAG, "The screenshot is too large to read", e)
+            null
         } ?: return RecognitionResult.Failed(ScreenshotFailure.IMAGE_UNREADABLE)
         return try {
             val page = OcrPageBuilder.build(
@@ -147,6 +150,11 @@ class PaddleOcrEngine(private val models: OcrModelSource) {
             // cancellation, not a failure.
             currentCoroutineContext().ensureActive()
             Log.w(TAG, "Text recognition failed", e)
+            RecognitionResult.Failed(ScreenshotFailure.RECOGNITION_FAILED)
+        } catch (e: OutOfMemoryError) {
+            // An unusual image (a very long text line, say) can need more than the heap holds: the
+            // buffers of the failed run are already unreachable, so report a failure, not a crash.
+            Log.w(TAG, "Text recognition ran out of memory", e)
             RecognitionResult.Failed(ScreenshotFailure.RECOGNITION_FAILED)
         } finally {
             image.bitmap.recycle()

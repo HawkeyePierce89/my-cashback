@@ -92,6 +92,15 @@ internal class PaddleDetector(
         /** Detector input sides are multiples of this. */
         const val STRIDE = 32
 
+        /**
+         * The longest detector input side. A tile of a screenshot never reaches it: a tile is at
+         * most about 4 of its heights wide (the last tile of a tall capture is taller than the
+         * overlap, a quarter of the width), so its input is at most 2944 × 736. A wide image (a
+         * panorama, a banner) would otherwise be enlarged without bound, 736 × its aspect ratio,
+         * and run out of memory; PaddleOCR bounds it the same way (`max_side_limit`).
+         */
+        const val MAX_INPUT_SIDE = 3200
+
         /** Boxes whose tops are closer than this are on one line (`_BOX_SORT_Y_THRESHOLD`). */
         const val SAME_LINE_DY = 10
 
@@ -117,14 +126,16 @@ internal class PaddleDetector(
         /**
          * The detector input size of a preprocessed `width × height` image (`DetPreProcess.resize`):
          * the shorter side enlarged to [LIMIT_SIDE] when shorter, then both sides rounded to a
-         * multiple of 32. Null when a side rounds to 0.
+         * multiple of 32, the longest side at most [MAX_INPUT_SIDE]. Null when a side rounds to 0.
          */
         fun detectorInputSize(width: Int, height: Int): Size? {
-            val ratio = if (min(width, height) < LIMIT_SIDE) {
+            var ratio = if (min(width, height) < LIMIT_SIDE) {
                 LIMIT_SIDE.toDouble() / if (height < width) height else width
             } else {
                 1.0
             }
+            val longest = max(width, height)
+            if (longest * ratio > MAX_INPUT_SIDE) ratio = MAX_INPUT_SIDE.toDouble() / longest
             val size = scaledToStride(Size(width, height), ratio)
             return if (size.width <= 0 || size.height <= 0) null else size
         }
