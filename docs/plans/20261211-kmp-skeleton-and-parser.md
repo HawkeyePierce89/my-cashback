@@ -466,15 +466,16 @@ The core is tested on the JVM and on an iOS simulator target against six real OC
 
 ### Task 10: Update documentation
 
-- [ ] README:
+- [x] README:
   - project overview and module layout, including whether the `:core` Android fallback was needed (Task 2)
   - prerequisites: JDK 17–25 (Android Studio JBR works; set `JAVA_HOME`), Android SDK through `ANDROID_HOME` or `local.properties`, Xcode
   - how to build the Android app
   - how to build and run the iOS app on the simulator
   - the single test command
   - the fixture tool: one command for Vision, which is deterministic; the PaddleOCR half needs Docker, and network on the first image build
-- [ ] link `docs/parser-input.md` from the README
-- [ ] no AGENTS.md or CLAUDE.md exists; nothing to update
+  - result: README covers all of the above; it records that the `:core` Android fallback was not needed, and the iOS command-line run keeps the derived data path outside the repository
+- [x] link `docs/parser-input.md` from the README
+- [x] no AGENTS.md or CLAUDE.md exists; nothing to update
 
 ## Post-Completion
 
