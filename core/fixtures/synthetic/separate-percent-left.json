@@ -1,0 +1,21 @@
+{
+  "engine": "synthetic",
+  "description": "OCR split each \"N% Name\" row into a percentage line and a name line on the same row, percentage first.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "5%", "box": {"left": 0.04, "top": 0.05, "right": 0.1, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Такси", "box": {"left": 0.12, "top": 0.05, "right": 0.28, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "3%", "box": {"left": 0.04, "top": 0.1, "right": 0.1, "bottom": 0.115}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Аптеки", "box": {"left": 0.12, "top": 0.1, "right": 0.31, "bottom": 0.115}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "2%", "box": {"left": 0.04, "top": 0.15, "right": 0.1, "bottom": 0.165}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Медицинские услуги", "box": {"left": 0.12, "top": 0.15, "right": 0.6, "bottom": 0.165}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "10%", "box": {"left": 0.04, "top": 0.2, "right": 0.1, "bottom": 0.215}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Отели", "box": {"left": 0.12, "top": 0.2, "right": 0.27, "bottom": 0.215}, "confidence": 0.99, "brightness": 0.8}
+  ],
+  "entries": [
+    {"name": "Такси", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Аптеки", "percent": "3", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Медицинские услуги", "percent": "2", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Отели", "percent": "10", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}

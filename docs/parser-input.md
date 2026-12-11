@@ -119,7 +119,7 @@ Fixtures live under `core/fixtures/`.
 - `percent` is the canonical decimal string of `Percent`: `.` as the separator, no leading zeros, no trailing fractional zeros (`"1.5"`, `"1.125"`, `"100"`).
 - Entries are listed in reading order.
 - Vision fixtures compare `name` exactly. PaddleOCR fixtures compare names by `categoryKey`, because that model's capitalisation is unreliable.
-- A synthetic fixture holds the input fields and `entries` in one object.
+- A synthetic fixture holds the input fields and `entries` in one object, plus an optional `description` of the layout it exercises. Its image is 1000 × 2000 px, so box values are whole pixels divided by those sides. An empty `entries` list means the page must yield nothing.
 
 ## Regenerating the real fixtures
 

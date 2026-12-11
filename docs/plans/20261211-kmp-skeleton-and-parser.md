@@ -352,8 +352,8 @@ The core is tested on the JVM and on an iOS simulator target against six real OC
     - same name and percentage where only the first occurrence has "до"
 - Create: tests `ColumnRegionsTest.kt`, `LinePairingTest.kt`, `BaseRateTest.kt`, `CashbackParserTest.kt`, `SyntheticFixturesTest.kt`
 
-- [ ] write the synthetic fixtures and their tests first. The tile fixtures place a neighbouring tile's percentage or name closer by raw distance than the tile's own counterpart, to prove that tiles never cross-pair. The two adversarial tile fixtures must yield only the complete tiles' entries, with no cross-tile entry.
-- [ ] region tests:
+- [x] write the synthetic fixtures and their tests first. The tile fixtures place a neighbouring tile's percentage or name closer by raw distance than the tile's own counterpart, to prove that tiles never cross-pair. The two adversarial tile fixtures must yield only the complete tiles' entries, with no cross-tile entry.
+- [x] region tests:
   - a names-left/percentages-right list → one region
   - 2-column and 3-column stacked tile grids → one region per column
   - side-by-side tiles → one region per tile column
@@ -363,30 +363,30 @@ The core is tested on the JVM and on an iOS simulator target against six real OC
   - pairability is evaluated without regions: a name whose only pairable percentage belongs to the neighbouring tile is still protected from gutters
   - two non-pairable full-width lines crossing the gutter keep the gutter (tolerance max(2, 10%)); a third such line on a small page removes it
   - `tiles-missing-name.json` and `tiles-missing-percent.json` each produce one region per column with exactly two crossing lines
-- [ ] implement column regions as designed, including the pairable-name pre-pass that reuses the step-7 shape predicates from `LinePairing.kt`
-- [ ] implement pairing as designed:
+- [x] implement column regions as designed, including the pairable-name pre-pass that reuses the step-7 shape predicates from `LinePairing.kt`
+- [x] implement pairing as designed:
   - same-row pairing in either horizontal order, inside one region
   - stacked pairing with one direction per page (more pairs, then the smaller total gap, then name-above), inside one region
   - each name and each percentage used at most once
-- [ ] pairing tests:
+- [x] pairing tests:
   - evenly spaced lists in both directions pair every row correctly
   - a page mixing a heading with stacked rows still picks the right direction
   - a percentage never pairs across a region boundary in either shape
-- [ ] multi-percentage line tests through `parse`: "5% Такси 5% Кафе и рестораны" and "Такси 5% Кафе и рестораны 3%" each yield two entries in reading order, and no name contains a percentage
-- [ ] short-name tests through `parse`: "5% ТВ" and "ЖД 3%" yield entries
-- [ ] implement base-rate detection, reading-order sorting, `(key, percent)` duplicate removal (first entry and its flags win) and `mergeImports` with the same rule
-- [ ] base-rate tests:
+- [x] multi-percentage line tests through `parse`: "5% Такси 5% Кафе и рестораны" and "Такси 5% Кафе и рестораны 3%" each yield two entries in reading order, and no name contains a percentage
+- [x] short-name tests through `parse`: "5% ТВ" and "ЖД 3%" yield entries
+- [x] implement base-rate detection, reading-order sorting, `(key, percent)` duplicate removal (first entry and its flags win) and `mergeImports` with the same rule
+- [x] base-rate tests:
   - base rate: "Все покупки", "ВСЕ поКупки", "На всё", "Остальные покупки", "Всё остальное", "На все покупки"
   - not a base rate: "Все для дома"
-- [ ] order tests: rows top to bottom, then left to right within a row, including 2-column and 3-column grids
-- [ ] duplicate tests, in `parse` and in `mergeImports`:
+- [x] order tests: rows top to bottom, then left to right within a row, including 2-column and 3-column grids
+- [x] duplicate tests, in `parse` and in `mergeImports`:
   - "до 5% Такси" followed by "5% Такси" → one entry with `upTo = true`
   - the reverse order → one entry with `upTo = false`
   - different percentages for the same name are both kept in screen order
-- [ ] merge tests: two overlapping pages collapse the overlap; different percentages for the same name are both kept in page order
-- [ ] empty page and no-categories page → empty list
-- [ ] real-fixture test, partial: names and percentages match in order for all six fixtures (selection is checked in Task 8)
-- [ ] run `./gradlew :core:allTests`; it must pass
+- [x] merge tests: two overlapping pages collapse the overlap; different percentages for the same name are both kept in page order
+- [x] empty page and no-categories page → empty list
+- [x] real-fixture test, partial: names and percentages match in order for all six fixtures (selection is checked in Task 8)
+- [x] run `./gradlew :core:allTests`; it must pass
 
 ### Task 8: Selected and unselected detection and full real-fixture acceptance
 

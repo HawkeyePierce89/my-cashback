@@ -1,0 +1,20 @@
+{
+  "engine": "synthetic",
+  "description": "Fractional percentages with a comma and three decimals, and \"до\" in several spellings, both in self-contained lines and as a separate percentage.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "Аптеки 1,5%", "box": {"left": 0.04, "top": 0.05, "right": 0.3, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "до 7 % Такси", "box": {"left": 0.04, "top": 0.1, "right": 0.32, "bottom": 0.115}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Кафе и рестораны 0,375%", "box": {"left": 0.04, "top": 0.15, "right": 0.56, "bottom": 0.165}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Отели", "box": {"left": 0.04, "top": 0.2, "right": 0.19, "bottom": 0.215}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "до 10%", "box": {"left": 0.84, "top": 0.2, "right": 0.96, "bottom": 0.215}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "ДО 3% Кино", "box": {"left": 0.04, "top": 0.25, "right": 0.28, "bottom": 0.265}, "confidence": 0.99, "brightness": 0.8}
+  ],
+  "entries": [
+    {"name": "Аптеки", "percent": "1.5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Такси", "percent": "7", "upTo": true, "selected": true, "baseRate": false},
+    {"name": "Кафе и рестораны", "percent": "0.375", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Отели", "percent": "10", "upTo": true, "selected": true, "baseRate": false},
+    {"name": "Кино", "percent": "3", "upTo": true, "selected": true, "baseRate": false}
+  ]
+}

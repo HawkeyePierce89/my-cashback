@@ -1,0 +1,21 @@
+{
+  "engine": "synthetic",
+  "description": "A 2 x 2 grid of tiles holding the percentage on the left and the name on the right. The bottom-left tile lost its percentage: its name is 60 px from the bottom-right tile's percentage, while that percentage is 100 px from its own name. Two full-width lines with no pairable percentage cross every gutter.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "Выберите четыре категории на месяц", "box": {"left": 0.04, "top": 0.05, "right": 0.96, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "5%", "box": {"left": 0.04, "top": 0.15, "right": 0.09, "bottom": 0.165}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Такси", "box": {"left": 0.15, "top": 0.15, "right": 0.4, "bottom": 0.165}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "3%", "box": {"left": 0.53, "top": 0.15, "right": 0.58, "bottom": 0.165}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Аптеки", "box": {"left": 0.68, "top": 0.15, "right": 0.9, "bottom": 0.165}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Отели", "box": {"left": 0.15, "top": 0.3, "right": 0.47, "bottom": 0.315}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "4%", "box": {"left": 0.53, "top": 0.3, "right": 0.58, "bottom": 0.315}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Кафе и рестораны", "box": {"left": 0.68, "top": 0.3, "right": 0.96, "bottom": 0.315}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Изменить выбор можно до конца месяца", "box": {"left": 0.04, "top": 0.45, "right": 0.96, "bottom": 0.465}, "confidence": 0.99, "brightness": 0.8}
+  ],
+  "entries": [
+    {"name": "Такси", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Аптеки", "percent": "3", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Кафе и рестораны", "percent": "4", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}

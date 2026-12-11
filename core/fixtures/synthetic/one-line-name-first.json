@@ -1,0 +1,19 @@
+{
+  "engine": "synthetic",
+  "description": "Rows of self-contained lines with the name before the percentage, including separators, a comma kept in the name, a two-letter name and the base rate.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "Связь, Интернет и ТВ 5%", "box": {"left": 0.04, "top": 0.05, "right": 0.52, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Такси — 3%", "box": {"left": 0.04, "top": 0.1, "right": 0.3, "bottom": 0.115}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Кафе: 4%", "box": {"left": 0.04, "top": 0.15, "right": 0.26, "bottom": 0.165}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "ЖД 2%", "box": {"left": 0.04, "top": 0.2, "right": 0.18, "bottom": 0.215}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Все покупки 1%", "box": {"left": 0.04, "top": 0.25, "right": 0.38, "bottom": 0.265}, "confidence": 0.99, "brightness": 0.8}
+  ],
+  "entries": [
+    {"name": "Связь, Интернет и ТВ", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Такси", "percent": "3", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Кафе", "percent": "4", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "ЖД", "percent": "2", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Все покупки", "percent": "1", "upTo": false, "selected": true, "baseRate": true}
+  ]
+}
