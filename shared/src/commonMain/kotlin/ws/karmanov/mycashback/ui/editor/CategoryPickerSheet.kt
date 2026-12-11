@@ -3,9 +3,11 @@
 package ws.karmanov.mycashback.ui.editor
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
@@ -19,10 +21,13 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -36,6 +41,7 @@ import ws.karmanov.mycashback.ui.resources.Res
 import ws.karmanov.mycashback.ui.resources.ic_close
 import ws.karmanov.mycashback.ui.resources.ic_search
 import ws.karmanov.mycashback.ui.resources.overview_search_clear
+import ws.karmanov.mycashback.ui.resources.picker_drag_handle
 import ws.karmanov.mycashback.ui.resources.picker_match
 import ws.karmanov.mycashback.ui.resources.picker_new
 import ws.karmanov.mycashback.ui.resources.picker_search
@@ -75,6 +81,7 @@ fun CategoryPickerSheet(
         onDismissRequest = onDismiss,
         // The sheet opens fully: the search field and the list need the room.
         sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
+        dragHandle = { SheetDragHandle() },
     ) {
         OutlinedTextField(
             value = picker.text,
@@ -137,5 +144,21 @@ fun CategoryPickerSheet(
                 }
             }
         }
+    }
+}
+
+/**
+ * The look of Material's default drag handle with the description taken from the app resources.
+ * The default one is described in the device language, which need not be Russian.
+ */
+@Composable
+private fun SheetDragHandle() {
+    val description = stringResource(Res.string.picker_drag_handle)
+    Surface(
+        modifier = Modifier.padding(vertical = 22.dp).semantics { contentDescription = description },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Box(Modifier.size(width = 32.dp, height = 4.dp))
     }
 }

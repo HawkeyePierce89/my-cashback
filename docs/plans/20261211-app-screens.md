@@ -604,27 +604,60 @@ The editor and confirmation holders observe `session.currentMonth`.
 
 ### Task 15: Verify acceptance criteria
 
-- [ ] run `./gradlew allTests`, `./gradlew :androidApp:assembleDebug`, and an `xcodebuild` simulator build of `iosApp` with derived data outside the repository
-- [ ] run `./gradlew :shared:verifyNoHardcodedText`. Grep `shared/src/*Main` for Cyrillic, and confirm that the only Russian text outside `strings.xml` is dictionary data and test data. Confirm the launcher name is still "My Cashback" on both platforms (the stated brand-name exception).
-- [ ] check that `:core` and `:data` have no Compose dependency (`./gradlew :core:dependencies :data:dependencies`, all configurations), and that `ui/` holders and screens import no `app.cash.sqldelight` or `core.parser` internals
-- [ ] check the dependency graphs, as in stage 3: the `:shared` and `:data` Android runtime and iOS klib configurations, plus `:androidApp` `releaseRuntimeClasspath`:
+- [x] run `./gradlew allTests`, `./gradlew :androidApp:assembleDebug`, and an `xcodebuild` simulator build of `iosApp` with derived data outside the repository
+  - Result: all three pass. Tests: `:core` 299 (JVM) and 299 (iOS simulator); `:data` 168 (Android host) and 163 (iOS simulator); `:shared` 123 (Android host) and 133 (iOS simulator, the Compose UI tests included). No failures, no skips. `xcodebuild -scheme iosApp -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath /tmp/mycashback-s4.noindex/dd build` gives BUILD SUCCEEDED.
+- [x] run `./gradlew :shared:verifyNoHardcodedText`. Grep `shared/src/*Main` for Cyrillic, and confirm that the only Russian text outside `strings.xml` is dictionary data and test data. Confirm the launcher name is still "My Cashback" on both platforms (the stated brand-name exception).
+  - Result: `verifyNoHardcodedText` passes. In `shared/src/*Main` only `composeResources/values/strings.xml` contains Cyrillic; `androidApp` and `iosApp` sources contain none. Outside `:shared`, Cyrillic is only in `:core` and `:data`: dictionary data, parser keywords and examples in KDoc comments. `app_name` and `CFBundleDisplayName` are still "My Cashback".
+  - Found and fixed during the emulator check: the category picker sheet used Material's default drag handle, whose accessibility description comes from the library in the device language ("Drag handle" on an English device). The sheet now uses a drag handle that looks the same, described by the new `picker_drag_handle` resource ("Маркер перемещения"). `MainPathsUiTest.addARuleByHandFromTheEmptyState` checks that the Russian description is present and "Drag handle" is not.
+- [x] check that `:core` and `:data` have no Compose dependency (`./gradlew :core:dependencies :data:dependencies`, all configurations), and that `ui/` holders and screens import no `app.cash.sqldelight` or `core.parser` internals
+  - Result: no Compose artifact in any `:core` or `:data` configuration. Holders and screens under `ui/` import nothing from `app.cash.sqldelight`. From `:core` they import only public value types and entry points: `core.parser.Percent` and `core.parser.OcrPage` (both public API listed in Context), `core.category.{Category, CategoryDictionary, MatchKind}`, `core.importing.{CashbackImport, ImportedEntry}` and `core.month.importMonthChoice`. They import no parser internals.
+- [x] check the dependency graphs, as in stage 3: the `:shared` and `:data` Android runtime and iOS klib configurations, plus `:androidApp` `releaseRuntimeClasspath`:
   - check them against the allowlist, extended with `org.jetbrains.androidx.lifecycle`, `navigation`, `savedstate`, `navigationevent`, `org.jetbrains.compose.*` and `kotlinx-serialization`;
   - confirm that no okhttp, ktor, retrofit, volley, cronet, grpc, firebase, crashlytics, play-services, analytics, sentry, bugsnag or appcenter artifact is present;
   - report any artifact that is not on the allowlist
-- [ ] check that the merged manifest and `aapt dump permissions` of the debug APK list no `android.permission.INTERNET`
-- [ ] check that the debug APK contains the Compose resources: `unzip -l` lists the `composeResources/.../values/strings.commonMain.cvr` (or the generated equivalent) entry from `:shared`
-- [ ] iOS simulator:
+  - Result: 306 unique artifacts across the 7 graphs (`:shared` and `:data` `androidRuntimeClasspath`, `iosArm64CompileKlibraries` and `iosSimulatorArm64CompileKlibraries`, plus `:androidApp` `releaseRuntimeClasspath`), and no denylist match. Off the allowlist, each is transitive with no networking or analytics, and stage 3 already accepted every one: `org.jetbrains.kotlinx:atomicfu*` (kotlinx-coroutines), `org.jetbrains.skiko:skiko*` (Compose UI), `com.google.guava:listenablefuture` (`androidx.core`), `org.jspecify:jspecify` (`androidx.collection`) and `org.jetbrains:annotations` (kotlin-stdlib).
+- [x] check that the merged manifest and `aapt dump permissions` of the debug APK list no `android.permission.INTERNET`
+  - Result: no `android.permission.INTERNET`. The APK declares and uses only `ws.karmanov.mycashback.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core).
+- [x] check that the debug APK contains the Compose resources: `unzip -l` lists the `composeResources/.../values/strings.commonMain.cvr` (or the generated equivalent) entry from `:shared`
+  - Result: the APK has `assets/composeResources/ws.karmanov.mycashback.ui.resources/values/strings.commonMain.cvr` and the seven `drawable/ic_*.xml` icons.
+- [x] iOS simulator:
    1. install and launch the app with `xcrun simctl`;
    2. take a screenshot of the empty overview with `xcrun simctl io <udid> screenshot` into `/tmp/mycashback-s4/`;
    3. confirm that `MainPathsUiTest` (empty state → add by hand → appears) passed on the simulator as part of `allTests`
-- [ ] Android emulator (boot an existing AVD with `emulator -avd <name> -no-window` if none is running):
+  - Result: the app installed and launched on the iPhone 17 simulator (iOS 27.1). `/tmp/mycashback-s4/ios-empty-overview.png` shows "Декабрь 2026", the empty-state text, "Добавить" and the banks icon. `MainPathsUiTest` ran 6 tests on `iosSimulatorArm64Test` with 0 failures, including `addARuleByHandFromTheEmptyState`.
+- [x] Android emulator (boot an existing AVD with `emulator -avd <name> -no-window` if none is running):
    1. `installDebug`, then launch with `am start`;
    2. use `uiautomator dump` and confirm that the empty-state explanation and the "Добавить" label from `strings.xml` are present as text. This proves a string resource actually loads on Android; a missing resource fails here, not only at the next tap;
    3. find the empty-state action and the fields by text or content description, and drive "add a rule by hand" with `adb shell input` (ASCII bank name, category picked from the list, percent "5");
    4. confirm the rule appears in the overview;
    5. rotate and toggle dark mode while the editor holds input (`settings put system user_rotation`, `cmd uimode night yes`), and confirm the input survives;
    6. save screenshots to `/tmp/mycashback-s4/`
-- [ ] the project has no linter or coverage tool. Instead, confirm that every requirement in the ticket's Tests section has a named test, and list them in this task.
+  - Result (AVD `Medium_Phone_API_36.1`, headless): after `installDebug` and `pm clear`, `am start` opened the overview. `uiautomator dump` lists "Пока нет ни одной категории кешбэка", "Добавьте категории, которые банки дали на этот месяц." and "Добавить" as text. The rule was added by tapping "Добавить" and entering the bank "Alfa" with `input text`. "Авиабилеты" was then picked from the picker list and the percent set to 5. Rotating to landscape (`user_rotation 1`), then `cmd uimode night yes`, then rotating back kept all of the input: bank, month, category and "5". After "Сохранить" the overview shows one line described as "Авиабилеты, Alfa, 5%". The screenshots are in `/tmp/mycashback-s4/`: `android-empty-overview.png`, `android-editor-landscape.png`, `android-editor-landscape-dark.png`, `android-editor-dark.png`, `android-overview-after-add-dark.png` and `android-overview-after-add-light.png`.
+- [x] the project has no linter or coverage tool. Instead, confirm that every requirement in the ticket's Tests section has a named test, and list them in this task.
+  - Result: every requirement has a named test. The holder and logic tests run on both the Android host and the iOS simulator. The Compose UI tests run on the iOS simulator only.
+    - Overview holder (`OverviewHolderTest`):
+      - month switching: `showsTheCurrentMonthAndSwitchesToTheNextOne`, `theSwitchIsHiddenWhenTheNextMonthHasNoRules`;
+      - fallback: `fallsBackToTheCurrentMonthWhenTheNextMonthLosesItsLastRule`, `fallsBackWhenTheCurrentMonthMovesPastTheShownMonth`;
+      - search debounce: `searchIsDebouncedSoIntermediateQueriesDoNotReachTheStore`;
+      - hint: `theHintListsTheBanksWithoutRulesInTheShownMonth`;
+      - empty state: `theEmptyStateIsShownOnlyWithoutAnyBank`.
+    - Bank screen: `BankDetailHolderTest` (13 tests: rules per month, rename, delete) and `BanksHolderTest`.
+    - Manual editor (`EditorFieldsTest`, `RuleEditorHolderTest`):
+      - suggestions: `bankSuggestionsComeMostRecentlyUsedFirst`, `bankSuggestionsAreFilteredByFoldedSubstringAsTheUserTypes`;
+      - month default and its re-evaluation: `theMonthDefaultOnThe21stAndThe22ndOfA31DayMonth`, `theDefaultIsReEvaluatedWhenTheBankChanges`, `aManualPickStopsTheReEvaluation`;
+      - validation: `percentValidation`, `invalidInputBlocksSaving`;
+      - replacement notice: `aNewRuleShowsTheRuleItWouldReplace`, `anEditShowsTheOtherRuleItWouldReplace`.
+    - Import confirmation (`ImportConfirmationHolderTest`):
+      - initial checks from `selected`: `rowsStartFromTheRecognisedEntries`;
+      - edit, remove and add: `rowsAreToggledEditedRemovedAndAdded`;
+      - replace warning: `replacingExistingRulesIsWarnedAbout`;
+      - only the checked rows are saved: `saveStoresOnlyTheCheckedRows`;
+      - leave confirmation: `anUnchangedConfirmationLeavesAtOnce`, `aChangedConfirmationAsksBeforeLeaving`.
+    - Past-month cleanup with a fake clock (`AppSessionTest`): `startDeletesRulesOfMonthsBeforeToday`, `cleansOnStartAndAgainAfterAMonthBoundary`, `cleansOnStartAndAgainAfterAYearBoundary`.
+    - End-to-end import from the real fixtures (`ImportEndToEndTest`): `rowsSelectableVision`, `rowsSelectablePaddle`, `tiles2colVision`, `tiles2colPaddle`. Each runs pages → `CashbackImport.entries` → confirmation → `saveImport` → overview; the UI-level check is `MainPathsUiTest.theConfirmationSavesTheCheckedRowsOfARealScreenshot`.
+    - Compose UI main paths on the iOS simulator, inside `allTests` (`MainPathsUiTest`): `addARuleByHandFromTheEmptyState`, `searchFiltersTheListAndSaysWhenNothingMatches`, `aRuleDeletedOnTheBankScreenLeavesTheOverview`. The shell is covered by `AppShellUiTest`.
+    - Formatting (`FormattingTest`): `formatsPercents`, `percentPatternComesFromTheCaller`, `formatsEveryMonthWithItsYear`, `monthNamesMustBeTwelve`.
+    - Unparseable stored percents: `OverviewTest.aRuleWithAnUnparseableStoredPercentIsSkipped`, `OverviewTest.parseableNonCanonicalStoredPercentsAreReadAsTheirCanonicalValue`, `StoreReadsTest.ruleWithAnUnparseableStoredPercentIsRuleNotFound`.
 
 ### Task 16: Update documentation
 

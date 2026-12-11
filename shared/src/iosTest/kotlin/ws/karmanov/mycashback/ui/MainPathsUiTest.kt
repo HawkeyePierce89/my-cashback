@@ -75,6 +75,9 @@ class MainPathsUiTest {
         onNodeWithTag(EditorTags.BANK).performTextInput("Альфа")
         onNodeWithTag(EditorTags.CATEGORY).performClick()
         awaitNode(hasTestTag(PickerTags.SEARCH))
+        // The sheet's drag handle is described from the resources, not in the device language.
+        onNodeWithContentDescription("Маркер перемещения").assertExists()
+        assertEquals(0, count(hasContentDescription("Drag handle")))
         onNodeWithTag(PickerTags.SEARCH).performTextInput("такси")
         awaitNode(hasTestTag(PickerTags.suggestion("taxi")))
         onNodeWithTag(PickerTags.suggestion("taxi")).performClick()

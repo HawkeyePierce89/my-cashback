@@ -84,6 +84,7 @@
     <string name="picker_search">Название категории</string>
     <string name="picker_new">Новая категория «%1$s»</string>
     <string name="picker_match">Похоже на «%1$s»</string>
+    <string name="picker_drag_handle">Маркер перемещения</string>
 
     <!-- Import confirmation. -->
     <string name="import_replace_warning">У этого банка уже есть категории на выбранный месяц. Сохранение заменит их.</string>
