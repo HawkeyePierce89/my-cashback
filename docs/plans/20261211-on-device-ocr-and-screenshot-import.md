@@ -423,12 +423,27 @@ Decisions made in this plan:
 
 ### Task 12: Verify acceptance criteria
 
-- [ ] Run `./gradlew allTests :androidApp:assembleDebug :androidApp:assembleRelease :androidApp:lintDebug :androidApp:testDebugUnitTest :androidApp:check :data:verifySqlDelightMigration` and `./gradlew -p buildSrc test`.
-- [ ] Run `tools/android/connected-api26.sh`: it boots the API 26 AVD `Medium_Phone_2.avd`, asserts `ro.build.version.sdk` is `26` and runs `:androidApp:connectedDebugAndroidTest` on that serial only.
-- [ ] Run `./gradlew :shared:iosSimulatorArm64Test --tests '*Vision*'` and the iOS simulator app build.
-- [ ] Record the APK sizes after the change (debug and release) and the per-ABI split from `unzip -l` of `lib/*`.
-- [ ] Check that the merged manifest has no permissions, that the release APK has only the two ABIs, and that the dependency tree (`:androidApp:dependencies`) has no network, analytics or crash-reporting libraries.
-- [ ] Check the coverage of the new common code (`:core` ocr, `ImportSession`) at 80% or more by test cases.
+- [x] Run `./gradlew allTests :androidApp:assembleDebug :androidApp:assembleRelease :androidApp:lintDebug :androidApp:testDebugUnitTest :androidApp:check :data:verifySqlDelightMigration` and `./gradlew -p buildSrc test`.
+  - Both pass with `--rerun-tasks`, so nothing came from the cache: the gates in 18 min 52 s (`verifyOcrModels` and `verifyManifestPermissions` included), and buildSrc with 12 tests (`OcrModelLockTest` 10, `ManifestPermissionsTest` 2).
+- [x] Run `tools/android/connected-api26.sh`: it boots the API 26 AVD `Medium_Phone_2.avd`, asserts `ro.build.version.sdk` is `26` and runs `:androidApp:connectedDebugAndroidTest` on that serial only.
+  - It resolved the AVD `Medium_Phone` (directory `Medium_Phone_2.avd`), booted it as `emulator-5554` on API 26 (Android 8.0.0), and all 24 tests passed: NavigationTest 5, PaddleImportTest 5, PickerBridgeTest 4, PaddleEngineTest 3, ImageDecodingDeviceTest 2, MemoryReleaseTest 2, PaddleBrightnessTest 2, AndroidImportFlowTest 1.
+- [x] Run `./gradlew :shared:iosSimulatorArm64Test --tests '*Vision*'` and the iOS simulator app build.
+  - VisionImportTest 7/7 and VisionBrightnessTest 1/1 pass on the booted iPhone 17 simulator. The `xcodebuild` build into `build/ios.noindex` succeeds.
+- [x] Record the APK sizes after the change (debug and release) and the per-ABI split from `unzip -l` of `lib/*`.
+  - Debug: 116,369,362 bytes (14,324,257 before the stage). Release (unsigned): 77,364,394 bytes (10,054,750 before).
+  - `lib/*` (uncompressed) per ABI, as `libonnxruntime.so` + `libonnxruntime4j_jni.so` + `libandroidx.graphics.path.so`:
+    - arm64-v8a: 28,637,280 + 111,648 + 9,952 = 28,758,880 bytes;
+    - armeabi-v7a: 20,388,560 + 81,584 + 7,224 = 20,477,368 bytes;
+    - x86_64 (debug only): 34,640,104 + 100,016 + 10,104 = 34,750,224 bytes.
+  - Both APKs also store the two models (`assets/ocr/`), 9,929,594 + 8,074,092 = 18,003,686 bytes.
+- [x] Check that the merged manifest has no permissions, that the release APK has only the two ABIs, and that the dependency tree (`:androidApp:dependencies`) has no network, analytics or crash-reporting libraries.
+  - The merged debug and release app manifests have no `<uses-permission>`, and `verifyManifestPermissions` passes. Only the androidTest APK's own manifest has one, `REORDER_TASKS`, which comes from androidx.test and is not in the app.
+  - The release `lib/` holds only `arm64-v8a` and `armeabi-v7a`.
+  - `releaseRuntimeClasspath` and `debugRuntimeClasspath` hold only androidx/Compose/JetBrains libraries, kotlinx, SQLDelight, `com.microsoft.onnxruntime:onnxruntime-android:1.28.0` (with `org.jetbrains:annotations`), and the empty `com.google.guava:listenablefuture:1.0` marker. Nothing matches okhttp, retrofit, ktor, cronet, grpc, firebase, gms/play-services, crashlytics, sentry, bugsnag, appcenter, analytics or telemetry.
+- [x] Check the coverage of the new common code (`:core` ocr, `ImportSession`) at 80% or more by test cases.
+  - The project has no coverage tool (no Kover or JaCoCo), so every branch was mapped to the test cases that reach it.
+  - `:core` ocr: every branch of `LineBrightness` (odd/even median, `k`, outward rounding, clipping, empty, non-finite and empty-image null), `PixelRect` (`boundingQuad` incl. empty and odd input, `offsetY`), `VerticalTiling` (single tile, the 2.5× limit, empty image, multi-tile coverage, a short last tile, ownership in overlaps and at edges) and `OcrPageBuilder` (normalisation, clamping, every invalid-box case, order, confidence clamping and NaN, brightness with, without and on scaled pixels, empty image) is reached by `LineBrightnessTest`, `LineBrightnessFixtureTest`, `VerticalTilingTest` and `OcrPageBuilderTest`: 100%.
+  - `ImportSession`: two branches had no test, so `ImportSessionTest` gained two: a failing `delivered` stream becomes one `RECOGNITION_FAILED` outcome (`aFailingDeliveryStreamIsReportedOnce`), and `cancel`/`pick`/`pickAgain` do nothing on a finished import (`cancelDoesNothingOnceFinished`). 18 tests, which pass on the iOS and Android host targets. Every branch is now covered except the defensive `catch` around `CashbackImport.entries`, which the parser never reaches (2 of about 85 executable lines). `ScreenshotInbox`: 100% (`ScreenshotInboxTest`).
 
 ### Task 13: Update documentation
 

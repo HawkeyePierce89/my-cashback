@@ -3,6 +3,8 @@
 package ws.karmanov.mycashback.ui.importing
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -344,6 +346,40 @@ class ImportSessionTest {
         f.source.deliver(emptyList())
         runCurrent()
         assertEquals(ImportState.Idle, f.state)
+    }
+
+    @Test
+    fun aFailingDeliveryStreamIsReportedOnce() = runTest {
+        val picks = FakeScreenshotSource()
+        val source = object : ScreenshotSource by picks {
+            override val delivered: Flow<List<Screenshot>> = flow { throw IllegalStateException("inbox broke (test)") }
+        }
+        val pending = PendingImports()
+        val session = ImportSession(source, pending, backgroundScope)
+        runCurrent()
+        assertEquals(failed(ScreenshotFailure.RECOGNITION_FAILED), session.state.value)
+
+        session.consume()
+        runCurrent()
+        assertEquals(ImportState.Idle, session.state.value, "the failure is not repeated")
+        assertEquals(0, picks.picksMade)
+    }
+
+    @Test
+    fun cancelDoesNothingOnceFinished() = runTest {
+        val f = fixture()
+        f.source.queuePick(PickResult.Picked(listOf(FakeScreenshot("blank"))))
+        f.session.pick(prefill)
+        runCurrent()
+        val finished = ImportState.Finished(ImportOutcome.NothingRecognised, prefill)
+        assertEquals(finished, f.state)
+
+        f.session.cancel()
+        f.session.pick(prefill)
+        f.session.pickAgain()
+        runCurrent()
+        assertEquals(finished, f.state, "only consume leaves a finished import")
+        assertEquals(1, f.source.picksMade)
     }
 
     @Test
