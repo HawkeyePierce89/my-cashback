@@ -1,0 +1,35 @@
+{
+  "description": "Two screenshots of one dark-theme import. The first page holds the selected rows (bright text); the second holds only rows the user has not chosen (dimmed text). Parsed alone, the second page would be all selected because it has a single brightness group; decided across the import, its rows are not selected. Names on the left, percentages as separate lines on the right.",
+  "pages": [
+    {
+      "engine": "synthetic",
+      "image": {"width": 1000, "height": 2000},
+      "lines": [
+        {"text": "Ваши категории", "box": {"left": 0.04, "top": 0.02, "right": 0.5, "bottom": 0.04}, "confidence": 0.99, "brightness": 0.95},
+        {"text": "Все покупки", "box": {"left": 0.04, "top": 0.07, "right": 0.37, "bottom": 0.085}, "confidence": 0.99, "brightness": 0.82},
+        {"text": "1%", "box": {"left": 0.9, "top": 0.071, "right": 0.95, "bottom": 0.084}, "confidence": 0.99, "brightness": 0.8},
+        {"text": "Такси", "box": {"left": 0.04, "top": 0.12, "right": 0.23, "bottom": 0.135}, "confidence": 0.99, "brightness": 0.84},
+        {"text": "5%", "box": {"left": 0.9, "top": 0.121, "right": 0.95, "bottom": 0.134}, "confidence": 0.99, "brightness": 0.81},
+        {"text": "Аптеки", "box": {"left": 0.04, "top": 0.17, "right": 0.26, "bottom": 0.185}, "confidence": 0.99, "brightness": 0.79},
+        {"text": "3%", "box": {"left": 0.9, "top": 0.171, "right": 0.95, "bottom": 0.184}, "confidence": 0.99, "brightness": 0.83}
+      ]
+    },
+    {
+      "engine": "synthetic",
+      "image": {"width": 1000, "height": 2000},
+      "lines": [
+        {"text": "Кино", "box": {"left": 0.04, "top": 0.07, "right": 0.2, "bottom": 0.085}, "confidence": 0.99, "brightness": 0.24},
+        {"text": "7%", "box": {"left": 0.9, "top": 0.071, "right": 0.95, "bottom": 0.084}, "confidence": 0.99, "brightness": 0.21},
+        {"text": "Супермаркеты", "box": {"left": 0.04, "top": 0.12, "right": 0.38, "bottom": 0.135}, "confidence": 0.99, "brightness": 0.22},
+        {"text": "2%", "box": {"left": 0.9, "top": 0.121, "right": 0.95, "bottom": 0.134}, "confidence": 0.99, "brightness": 0.25}
+      ]
+    }
+  ],
+  "entries": [
+    {"categoryId": "base_rate", "displayName": "Всё остальное", "recognizedName": "Все покупки", "percent": "1", "upTo": false, "selected": true, "baseRate": true, "match": "EXACT"},
+    {"categoryId": "taxi", "displayName": "Такси", "recognizedName": "Такси", "percent": "5", "upTo": false, "selected": true, "baseRate": false, "match": "EXACT"},
+    {"categoryId": "pharmacies", "displayName": "Аптеки", "recognizedName": "Аптеки", "percent": "3", "upTo": false, "selected": true, "baseRate": false, "match": "EXACT"},
+    {"categoryId": "cinema", "displayName": "Кино", "recognizedName": "Кино", "percent": "7", "upTo": false, "selected": false, "baseRate": false, "match": "EXACT"},
+    {"categoryId": "supermarkets", "displayName": "Супермаркеты", "recognizedName": "Супермаркеты", "percent": "2", "upTo": false, "selected": false, "baseRate": false, "match": "EXACT"}
+  ]
+}

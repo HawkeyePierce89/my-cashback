@@ -274,18 +274,18 @@ All of this stage stays inside `:core`, which remains pure Kotlin. There are thr
 - Modify: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/parser/fixtures/FixtureFormatTest.kt` (the `imports/` branch)
 - Create: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/importing/CashbackImportTest.kt`
 - Create: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/importing/ImportFixturesTest.kt`
-- [ ] `ImportedEntry` carries the fields listed in Architecture decisions.
-- [ ] `CashbackImport.entries(pages)`: `parsePages`, then normalise, then compute `baseRate`, then dedupe by identity (first wins with all its fields), keeping reading order and page order. It never throws.
-- [ ] Remove `mergeImports` from `CashbackParser` and delete its `CashbackParserTest` methods in this task, porting each case to `CashbackImportTest`: first wins with its flags (upTo), order kept across pages, the same name with different percents kept, empty input and empty pages → empty.
-- [ ] Import fixture format, `imports/<case>.json`:
+- [x] `ImportedEntry` carries the fields listed in Architecture decisions.
+- [x] `CashbackImport.entries(pages)`: `parsePages`, then normalise, then compute `baseRate`, then dedupe by identity (first wins with all its fields), keeping reading order and page order. It never throws.
+- [x] Remove `mergeImports` from `CashbackParser` and delete its `CashbackParserTest` methods in this task, porting each case to `CashbackImportTest`: first wins with its flags (upTo), order kept across pages, the same name with different percents kept, empty input and empty pages → empty.
+- [x] Import fixture format, `imports/<case>.json`:
   - `description`;
   - `pages`: input objects with no `entries`;
   - `entries`: categoryId or null, displayName, recognizedName, percent, upTo, selected, baseRate, match.
   - `FixtureFormatTest` checks that it parses and that every page box is valid.
-- [ ] Fixtures:
+- [x] Fixtures:
   - two pages, the second holding only dimmed rows, which are not selected;
   - "Все покупкки 1%" plus other entries → `base_rate`, TOLERANT, baseRate = true, displayName "Всё остальное".
-- [ ] Unit tests:
+- [x] Unit tests:
   - no pages; pages with no categories; a zero-size page → empty;
   - the same known category with different percents → both entries in screen order;
   - the same category under two spellings with the same percent → one entry, the first wins;
@@ -295,7 +295,7 @@ All of this stage stays inside `:core`, which remains pure Kotlin. There are thr
   - known entries show the dictionary display name, and recognizedName is kept;
   - match kinds are reported;
   - the ported `mergeImports` cases.
-- [ ] Run `./gradlew :core:allTests :shared:allTests`. It must pass before task 7.
+- [x] Run `./gradlew :core:allTests :shared:allTests`. It must pass before task 7.
 
 ### Task 7: Real fixtures through the import pipeline
 

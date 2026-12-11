@@ -45,13 +45,6 @@ internal object CashbackParser {
         val selected = SelectionClassifier.selected(entries.map { it.brightness })
         return entries.zip(selected, ParsedEntry::toEntry)
     }
-
-    /**
-     * Merges the entries of several screenshots of one import: the pages are concatenated in order
-     * and only the first entry of each `(key, percent)` identity is kept, with its flags.
-     */
-    fun mergeImports(pages: List<List<CashbackEntry>>): List<CashbackEntry> =
-        pages.flatten().distinctBy { it.key to it.percent }
 }
 
 /**

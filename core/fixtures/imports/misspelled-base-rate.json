@@ -1,0 +1,23 @@
+{
+  "description": "One screenshot where OCR misread the base-rate line as \"Все покупкки\". The parser does not flag it as the base rate (its key is not a base-rate alias key), but the normaliser maps it tolerantly to base_rate, so the import shows it as \"Всё остальное\" with baseRate set. The other rows are self-contained lines and match exactly, except an unknown name that keeps its own text.",
+  "pages": [
+    {
+      "engine": "synthetic",
+      "image": {"width": 1000, "height": 2000},
+      "lines": [
+        {"text": "Все покупкки 1%", "box": {"left": 0.04, "top": 0.07, "right": 0.5, "bottom": 0.085}, "confidence": 0.93, "brightness": 0.8},
+        {"text": "5% Кафе и рестораны", "box": {"left": 0.04, "top": 0.12, "right": 0.55, "bottom": 0.135}, "confidence": 0.99, "brightness": 0.82},
+        {"text": "до 10% Такси", "box": {"left": 0.04, "top": 0.17, "right": 0.4, "bottom": 0.185}, "confidence": 0.99, "brightness": 0.81},
+        {"text": "3% Зоотовары", "box": {"left": 0.04, "top": 0.22, "right": 0.4, "bottom": 0.235}, "confidence": 0.99, "brightness": 0.79},
+        {"text": "4% Лунные прогулки", "box": {"left": 0.04, "top": 0.27, "right": 0.5, "bottom": 0.285}, "confidence": 0.99, "brightness": 0.8}
+      ]
+    }
+  ],
+  "entries": [
+    {"categoryId": "base_rate", "displayName": "Всё остальное", "recognizedName": "Все покупкки", "percent": "1", "upTo": false, "selected": true, "baseRate": true, "match": "TOLERANT"},
+    {"categoryId": "restaurants", "displayName": "Кафе и рестораны", "recognizedName": "Кафе и рестораны", "percent": "5", "upTo": false, "selected": true, "baseRate": false, "match": "EXACT"},
+    {"categoryId": "taxi", "displayName": "Такси", "recognizedName": "Такси", "percent": "10", "upTo": true, "selected": true, "baseRate": false, "match": "EXACT"},
+    {"categoryId": "pets", "displayName": "Животные", "recognizedName": "Зоотовары", "percent": "3", "upTo": false, "selected": true, "baseRate": false, "match": "EXACT"},
+    {"categoryId": null, "displayName": "Лунные прогулки", "recognizedName": "Лунные прогулки", "percent": "4", "upTo": false, "selected": true, "baseRate": false, "match": "UNKNOWN"}
+  ]
+}

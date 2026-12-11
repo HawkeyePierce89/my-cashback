@@ -126,49 +126,6 @@ class CashbackParserTest {
         assertEquals(listOf("Такси" to "3", "Такси" to "5", "Такси" to "1.5"), namesAndPercents(entries))
     }
 
-    // --- merge ---------------------------------------------------------------------------------------
-
-    @Test
-    fun mergeKeepsTheFirstEntryOfEachIdentity() {
-        assertEquals(
-            listOf(entry("Такси", "5", upTo = true)),
-            CashbackParser.mergeImports(listOf(listOf(entry("Такси", "5", upTo = true)), listOf(entry("такси", "5")))),
-        )
-        assertEquals(
-            listOf(entry("Такси", "5")),
-            CashbackParser.mergeImports(listOf(listOf(entry("Такси", "5")), listOf(entry("Такси", "5", upTo = true)))),
-        )
-    }
-
-    @Test
-    fun mergeCollapsesTheOverlapOfTwoPages() {
-        val first = parse(
-            pxLine("5% Такси", 40, 100, 300, 130),
-            pxLine("3% Аптеки", 40, 200, 300, 230),
-            pxLine("4% Отели", 40, 300, 300, 330),
-        )
-        val second = parse(
-            pxLine("3% Аптеки", 40, 100, 300, 130),
-            pxLine("4% Отели", 40, 200, 300, 230),
-            pxLine("2% Кино", 40, 300, 300, 330),
-        )
-        assertEquals(listOf("Такси", "Аптеки", "Отели", "Кино"), names(CashbackParser.mergeImports(listOf(first, second))))
-    }
-
-    @Test
-    fun mergeKeepsDifferentPercentagesForTheSameNameInPageOrder() {
-        val merged = CashbackParser.mergeImports(
-            listOf(listOf(entry("Такси", "5"), entry("Аптеки", "3")), listOf(entry("Такси", "7"), entry("Аптеки", "3"))),
-        )
-        assertEquals(listOf("Такси" to "5", "Аптеки" to "3", "Такси" to "7"), namesAndPercents(merged))
-    }
-
-    @Test
-    fun mergeOfNothingIsEmpty() {
-        assertTrue(CashbackParser.mergeImports(emptyList()).isEmpty())
-        assertTrue(CashbackParser.mergeImports(listOf(emptyList(), emptyList())).isEmpty())
-    }
-
     // --- several pages ------------------------------------------------------------------------------
 
     @Test
