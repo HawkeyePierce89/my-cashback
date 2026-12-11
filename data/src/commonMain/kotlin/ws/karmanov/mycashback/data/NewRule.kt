@@ -20,7 +20,8 @@ internal data class NewRule(
 
 /**
  * The rule this import entry is stored as, or null when it cannot be stored: its display name is
- * blank, it is unknown with a blank key, or its category id is not in the dictionary.
+ * blank, it is unknown with a blank key, or its category id is not in the dictionary. The base-rate
+ * flag comes from the category id, not from [ImportedEntry.baseRate].
  */
 internal fun ImportedEntry.toNewRule(): NewRule? {
     if (displayName.isBlank()) return null
@@ -37,7 +38,7 @@ internal fun ImportedEntry.toNewRule(): NewRule? {
         recognizedName = recognizedName,
         percent = percent,
         upTo = upTo,
-        baseRate = baseRate,
+        baseRate = id == CategoryDictionary.BASE_RATE_ID,
         source = RuleSource.IMPORT,
     )
 }

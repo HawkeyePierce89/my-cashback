@@ -44,20 +44,26 @@ class CashbackStore internal constructor(
         opened ?: open().also { opened = it }
     }
 
+    /**
+     * Opens the driver and creates the schema when needed. On failure the driver is closed and
+     * nothing is remembered, so the next operation tries again.
+     */
     private fun open(): OpenDatabase {
         val driver = openDriver()
-        val schema = CashbackDatabase.Schema
-        // The Android and iOS drivers create or migrate the schema themselves and leave
-        // user_version at the schema version; a bare driver (JDBC in the host tests) does not.
-        val version = driver.userVersion()
-        if (version == 0L) {
-            schema.create(driver)
-            driver.execute(null, "PRAGMA user_version = ${schema.version}", 0)
-        } else if (version < schema.version) {
-            schema.migrate(driver, version, schema.version)
-            driver.execute(null, "PRAGMA user_version = ${schema.version}", 0)
+        try {
+            // The Android and iOS drivers create or migrate the schema themselves and leave
+            // user_version at the schema version. A bare driver (JDBC in the host tests) leaves a new
+            // file at 0; the host tests never open an older schema, so creating it is enough.
+            if (driver.userVersion() == 0L) {
+                val schema = CashbackDatabase.Schema
+                schema.create(driver)
+                driver.execute(null, "PRAGMA user_version = ${schema.version}", 0)
+            }
+            return OpenDatabase(driver, CashbackDatabase(driver))
+        } catch (e: Throwable) {
+            driver.close()
+            throw e
         }
-        return OpenDatabase(driver, CashbackDatabase(driver))
     }
 
     /** Runs [block] against the open database on the store dispatcher, opening it first if needed. */
@@ -146,7 +152,8 @@ class CashbackStore internal constructor(
 
     /**
      * Saves an import as the rules of bank [bankName] for [month], replacing every rule (imported or
-     * manual) the bank had for that month. An empty [entries] list clears the bank's month.
+     * manual) the bank had for that month. An empty [entries] list clears the bank's month. Every
+     * given entry is stored, whatever its `selected` flag: pass only the entries the user confirmed.
      *
      * Runs in one transaction: find or create the bank, delete its rules for the month, validate
      * every entry, collapse the entries by category identity (the higher percent wins, the first

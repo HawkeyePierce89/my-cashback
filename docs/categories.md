@@ -34,7 +34,7 @@ The `category/` source files:
 
 ## Versioning
 
-`CategoryDictionary.VERSION` is the version of the data. It started at 1 and is 2 since stage 3, which added the dictionary gaps listed under [Conservative merges](#conservative-merges). Bump it in the same commit as any change to `CATEGORY_DATA`: a new category, a new or removed alias, or a changed display name. Stored data can then tell which dictionary resolved a name and re-normalise when it changes.
+`CategoryDictionary.VERSION` is the version of the data. It started at 1 and is 2 since stage 3, which added the dictionary gaps listed under [Conservative merges](#conservative-merges). Bump it in the same commit as any change to `CATEGORY_DATA`: a new category, a new or removed alias, or a changed display name. The store does not record the dictionary version yet (schema 1); a later schema can add it to re-normalise stored rules when the dictionary changes.
 
 **Identifiers never change.** Once released, an id is stored by users' devices. Never rename an id, never reuse one for another meaning, and never delete one. To retire a category, keep its id and move nothing into it. A display name may be reworded, because it is only shown, never stored as an identity.
 

@@ -48,13 +48,14 @@ class RecencyCounterTest {
     fun deleteTheNewestBankThenUseAnother() = runTest {
         val store = testStore()
         val alfa = store.use("A")
+        val alfaValue = store.lastUsed(alfa.id)
         val b = store.use("B")
         val bValue = store.lastUsed(b.id)
         store.deleteBank(b.id)
 
         store.use("A")
         assertTrue(store.lastUsed(alfa.id) > bValue)
-        assertEquals(listOf(1L, 2L, 3L), listOf(1L, bValue, store.lastUsed(alfa.id)))
+        assertEquals(listOf(1L, 2L, 3L), listOf(alfaValue, bValue, store.lastUsed(alfa.id)))
         assertEquals(3L, store.recencyCounterValue())
     }
 
@@ -119,13 +120,14 @@ class RecencyCounterTest {
     fun deleteTheNewestBankThenUseAnotherThroughThePublicWrites() = runTest {
         val store = testStore()
         val a = store.saveImport("A", CURRENT, CURRENT, listOf(entry("Такси", "5"))).ok()
+        val aValue = store.lastUsed(a.id)
         store.saveManualRule("B", CURRENT, CURRENT, CategoryChoice.Known("taxi"), pct("5"), false).ok()
         val b = store.bankNamed("B")
         val bValue = store.lastUsed(b.id)
         store.deleteBank(b.id).ok()
 
         store.saveManualRule("A", CURRENT, CURRENT, CategoryChoice.Known("taxi"), pct("6"), false).ok()
-        assertEquals(listOf(1L, 2L, 3L), listOf(1L, bValue, store.lastUsed(a.id)))
+        assertEquals(listOf(1L, 2L, 3L), listOf(aValue, bValue, store.lastUsed(a.id)))
         assertEquals(3L, store.recencyCounterValue())
     }
 

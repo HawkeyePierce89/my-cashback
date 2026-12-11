@@ -129,6 +129,8 @@ A one-row table:
 
 The prefixes make a collision impossible, even when an id and a key are spelled the same. Both kinds are built by one internal value type, `CategoryIdentity`.
 
+Rules do not record the dictionary version. A known rule's title always comes from the current dictionary. An unknown rule keeps its `key:` identity and stored name after a dictionary update, even if the new version would match it.
+
 ### Foreign keys
 
 Each platform opener turns on foreign-key enforcement: Android in the driver callback's `onConfigure`, iOS through `foreignKeyConstraints = true`. Deleting a bank still deletes its rules explicitly, so correctness never depends on the pragma.
@@ -143,9 +145,9 @@ Each platform opener turns on foreign-key enforcement: Android in the driver cal
 The database is opened lazily:
 
 - The factories do no I/O. The Android factory only keeps `context.applicationContext`. The iOS factory does no file-system work.
-- The first operation, a suspend call or the first collection of a flow, opens the database on the store dispatcher, `Dispatchers.IO`. An internal `ensureOpen()`, guarded by a `Mutex`, runs exactly once. It builds the driver, creates the directory on iOS, creates or migrates the schema, turns on foreign keys and constructs `CashbackDatabase`.
+- The first operation, a suspend call or the first collection of a flow, opens the database on the store dispatcher, `Dispatchers.IO`. An internal `ensureOpen()`, guarded by a `Mutex`, runs exactly once. It builds the driver, creates the directory on iOS, creates the schema when the driver has not, turns on foreign keys and constructs `CashbackDatabase`. If opening fails, the driver is closed and nothing is kept, so the next operation tries again.
 - Every later operation runs on the same dispatcher, and flows are built with `flowOn` on it. Nothing touches the database on the UI thread.
-- The apps call the factory at launch (`MainActivity`, `MainViewController`). The placeholder screen runs one read, `banks().first()`, in a `LaunchedEffect`. That read is what opens the database, and it proves that the app links against the platform SQLite driver.
+- The apps call the factory at launch: on Android `MyCashbackApplication` creates one store per process and `MainActivity` takes it from there, so a recreated Activity reuses the same driver; on iOS `MainViewController` creates it. The placeholder screen runs one read, `banks().first()`, in a `LaunchedEffect`. That read is what opens the database, and it proves that the app links against the platform SQLite driver.
 
 The iOS `directory` parameter exists so that a later stage can move the database into an App Group container, for example to share it with an extension, without changing the API.
 
@@ -197,6 +199,8 @@ Banks with the same `last_used`, such as never-used banks at `0`, are ordered by
 6. insert the remaining entries in order, with `source = 'import'`;
 7. bump recency.
 
+`saveImport` stores every entry it is given. It does not read `ImportedEntry.selected` and does not store `match`, so the caller passes only the entries the user confirmed and drops the unselected (dimmed) ones itself. The `base_rate` flag comes from the category id (`categoryId == CategoryDictionary.BASE_RATE_ID`), not from `ImportedEntry.baseRate`.
+
 An empty entry list clears the bank's month and still counts as a use. The import pipeline keeps the same category with two percents as two entries (see [Import pipeline](import.md#pipeline)). The store keeps one rule per category, the higher percent.
 
 ## Overview rules
@@ -233,7 +237,7 @@ SQLDelight checks the schema and its migrations at build time:
 
 - `schemaOutputDirectory` is `data/src/commonMain/sqldelight/databases`. The generated `1.db` is committed.
 - `verifyMigrations = true`. `verifySqlDelightMigration` is wired into `check` and into `:data:allTests`, so `./gradlew allTests` runs it.
-- On Android and iOS, the driver creates or migrates the schema when it opens the file, using `PRAGMA user_version`. A bare driver, such as JDBC in the host tests, is handled by `CashbackStore` itself in the same way.
+- On Android and iOS, the driver creates or migrates the schema when it opens the file, using `PRAGMA user_version`. A bare driver, such as JDBC in the host tests, leaves a new file at `user_version` 0; `CashbackStore` then creates the schema itself. The host tests never open an older schema, so the store does not migrate.
 
 To change the schema from version N to N+1:
 

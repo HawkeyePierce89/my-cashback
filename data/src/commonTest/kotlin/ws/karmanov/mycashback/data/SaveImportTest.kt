@@ -168,6 +168,30 @@ class SaveImportTest {
         assertEquals(3L, store.recencyCounterValue())
         assertEquals(3L, store.lastUsed(alfa.id))
     }
+
+    @Test
+    fun theBaseRateFlagComesFromTheCategoryIdNotTheEntry() = runTest {
+        val store = testStore()
+        val alfa = store.saveImport(
+            "Альфа", CURRENT, CURRENT,
+            listOf(entry("Такси", "5").copy(baseRate = true), entry("Все покупки", "1").copy(baseRate = false)),
+        ).ok()
+        assertEquals(
+            listOf("id:taxi" to false, "id:base_rate" to true),
+            store.rules(alfa.id, CURRENT).map { it.identity to it.baseRate },
+        )
+    }
+
+    @Test
+    fun everyGivenEntryIsStoredWhetherSelectedOrNot() = runTest {
+        // The caller passes only the entries the user confirmed; the store does not read `selected`.
+        val store = testStore()
+        val alfa = store.saveImport(
+            "Альфа", CURRENT, CURRENT,
+            listOf(entry("Такси", "5"), entry("Аптеки", "3").copy(selected = false)),
+        ).ok()
+        assertEquals(listOf("Такси" to "5", "Аптеки" to "3"), store.ruleSummary(alfa.id, CURRENT))
+    }
 }
 
 /** Everything a failed write must leave unchanged, for two banks. */

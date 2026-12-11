@@ -229,8 +229,8 @@ It runs in one transaction:
 
 1. find or create the bank;
 2. delete all of the bank's rules for the month;
-3. collapse the entries by identity: the higher `Percent` wins, and the first entry wins on a tie;
-4. validate and insert each entry in order. An entry with a blank display name, a blank unknown key, or a `categoryId` that is not in the dictionary throws an internal exception. The exception rolls the transaction back and is returned as `InvalidEntry(index)`;
+3. validate each entry. An entry with a blank display name, a blank unknown key, or a `categoryId` that is not in the dictionary throws an internal exception. The exception rolls the transaction back and is returned as `InvalidEntry(index)`, the index in the original list;
+4. collapse the entries by identity: the higher `Percent` wins, and the first entry wins on a tie, then insert them in order;
 5. bump recency (the counter and the bank).
 
 An empty entry list clears that bank's month.
