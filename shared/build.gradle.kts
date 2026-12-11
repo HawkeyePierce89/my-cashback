@@ -25,17 +25,23 @@ kotlin {
             baseName = "Shared"
             isStatic = true
         }
+        // The SQLDelight native driver needs the system SQLite. The static framework leaves this to
+        // the app (OTHER_LDFLAGS), but the test executables are linked here.
+        target.binaries.configureEach { linkerOpts("-lsqlite3") }
     }
 
     sourceSets {
         commonMain.dependencies {
             api(project(":core"))
+            api(project(":data"))
+            implementation(libs.kotlinx.coroutines.core)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
         }
     }
 }

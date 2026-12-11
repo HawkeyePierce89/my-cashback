@@ -277,6 +277,7 @@
 					"$(inherited)",
 					"-framework",
 					Shared,
+					"-lsqlite3",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = ws.karmanov.mycashback;
 				PRODUCT_NAME = iosApp;
@@ -309,6 +310,7 @@
 					"$(inherited)",
 					"-framework",
 					Shared,
+					"-lsqlite3",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = ws.karmanov.mycashback;
 				PRODUCT_NAME = iosApp;

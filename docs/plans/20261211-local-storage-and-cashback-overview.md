@@ -523,17 +523,17 @@ An empty entry list clears that bank's month.
 - Modify: `androidApp/src/main/kotlin/ws/karmanov/mycashback/MainActivity.kt`
 - Modify: `iosApp/iosApp.xcodeproj/project.pbxproj` (`-lsqlite3` in `OTHER_LDFLAGS`, both configurations)
 - Modify: `shared/src/commonTest/kotlin/ws/karmanov/mycashback/ui/AppTitleTest.kt` (only if the signature change needs it)
-- [ ] Change the signature to `App(store: CashbackStore)`. The screen stays visually identical and runs a single `LaunchedEffect(store) { store.banks().first() }`. That read opens the database on the store dispatcher (`Dispatchers.IO`), never on the UI thread.
+- [x] Change the signature to `App(store: CashbackStore)`. The screen stays visually identical and runs a single `LaunchedEffect(store) { store.banks().first() }`. That read opens the database on the store dispatcher (`Dispatchers.IO`), never on the UI thread.
   - `MainActivity` creates the store with `createCashbackStore(applicationContext)`, which only captures the context. It holds the store in a property and does no database I/O in `onCreate`.
   - `MainViewController` creates the store with `createCashbackStore()`, which does no file-system work.
-- [ ] Add `-lsqlite3` to the iOS app link flags. Make sure `:shared`'s iOS test binaries link, adding `linkerOpts` if needed.
-- [ ] Build:
+- [x] Add `-lsqlite3` to the iOS app link flags. Make sure `:shared`'s iOS test binaries link, adding `linkerOpts` if needed.
+- [x] Build:
   - `./gradlew :androidApp:assembleDebug`;
   - the iOS app with `xcodebuild` for the simulator, as described in the README.
 
   Launch the iOS app with `simctl` and confirm that the process is still running after a few seconds.
 
-- [ ] Run `./gradlew allTests`. It must pass before task 10.
+- [x] Run `./gradlew allTests`. It must pass before task 10.
 
 ### Task 10: Verify acceptance criteria
 
