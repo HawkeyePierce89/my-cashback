@@ -1,0 +1,20 @@
+{
+  "engine": "synthetic",
+  "description": "A dark-theme list of self-contained rows, all selected. Brightness varies from row to row (coloured icons, an accent-coloured percentage line), but no gap between neighbouring entry values reaches the two-group threshold, so every entry stays selected.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "5% Такси", "box": {"left": 0.04, "top": 0.05, "right": 0.3, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.61},
+    {"text": "4% Кафе и рестораны", "box": {"left": 0.04, "top": 0.1, "right": 0.55, "bottom": 0.115}, "confidence": 0.99, "brightness": 0.72},
+    {"text": "3% Аптеки", "box": {"left": 0.04, "top": 0.15, "right": 0.32, "bottom": 0.165}, "confidence": 0.99, "brightness": 0.66},
+    {"text": "Одежда и обувь", "box": {"left": 0.04, "top": 0.2, "right": 0.42, "bottom": 0.215}, "confidence": 0.99, "brightness": 0.7},
+    {"text": "2%", "box": {"left": 0.9, "top": 0.201, "right": 0.95, "bottom": 0.214}, "confidence": 0.99, "brightness": 0.94},
+    {"text": "1% Все покупки", "box": {"left": 0.04, "top": 0.25, "right": 0.4, "bottom": 0.265}, "confidence": 0.99, "brightness": 0.78}
+  ],
+  "entries": [
+    {"name": "Такси", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Кафе и рестораны", "percent": "4", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Аптеки", "percent": "3", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Одежда и обувь", "percent": "2", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Все покупки", "percent": "1", "upTo": false, "selected": true, "baseRate": true}
+  ]
+}

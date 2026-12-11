@@ -1,0 +1,92 @@
+package ws.karmanov.mycashback.core.parser.fixtures
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import ws.karmanov.mycashback.core.parser.Box
+import ws.karmanov.mycashback.core.parser.OcrLine
+import ws.karmanov.mycashback.core.parser.OcrPage
+
+// Test DTOs for the fixture JSON format documented in docs/parser-input.md.
+
+@Serializable
+data class FixtureImage(val width: Int, val height: Int)
+
+@Serializable
+data class FixtureBox(val left: Double, val top: Double, val right: Double, val bottom: Double)
+
+@Serializable
+data class FixtureLine(
+    val text: String,
+    val box: FixtureBox,
+    val confidence: Double,
+    val brightness: Double?,
+)
+
+@Serializable
+data class ExpectedEntry(
+    val name: String,
+    val percent: String,
+    val upTo: Boolean,
+    val selected: Boolean,
+    val baseRate: Boolean,
+)
+
+/**
+ * An OCR input fixture. Real fixtures (`real/<shot>.<engine>.json`) carry no [entries]; synthetic
+ * fixtures (`synthetic/<case>.json`) carry the input and the expected [entries] in one object.
+ */
+@Serializable
+data class FixtureInput(
+    val engine: String,
+    val image: FixtureImage,
+    val lines: List<FixtureLine>,
+    val description: String? = null,
+    val entries: List<ExpectedEntry>? = null,
+)
+
+/** Hand-written expected entries for a real shot, `real/<shot>.expected.json`. */
+@Serializable
+data class FixtureExpected(val entries: List<ExpectedEntry>)
+
+fun FixtureInput.toOcrPage(): OcrPage = OcrPage(
+    imageWidth = image.width,
+    imageHeight = image.height,
+    lines = lines.map { line ->
+        OcrLine(
+            text = line.text,
+            box = Box(line.box.left, line.box.top, line.box.right, line.box.bottom),
+            confidence = line.confidence,
+            brightness = line.brightness,
+        )
+    },
+)
+
+/** Access to the fixtures embedded by `:core:generateTestFixtures`. */
+object Fixtures {
+    /** Strict: an unknown or missing key in a fixture is an error. */
+    val json = Json { ignoreUnknownKeys = false }
+
+    const val VISION = "vision"
+    const val PADDLE = "paddle"
+    val ENGINES = listOf(VISION, PADDLE)
+
+    /** Real screenshot names, as in `core/fixtures/real/<shot>.jpg`. */
+    val REAL_SHOTS = listOf("rows-dark", "tiles-2col", "rows-selectable")
+
+    /** Every embedded fixture JSON by path relative to `core/fixtures`. */
+    val files: Map<String, String> get() = EmbeddedFixtures.files
+
+    fun text(path: String): String = files[path] ?: error("no embedded fixture $path")
+
+    fun realInput(shot: String, engine: String): FixtureInput =
+        json.decodeFromString(text("real/$shot.$engine.json"))
+
+    fun realExpected(shot: String): FixtureExpected =
+        json.decodeFromString(text("real/$shot.expected.json"))
+
+    /** Synthetic fixtures by case name. */
+    fun synthetic(): Map<String, FixtureInput> = files
+        .filterKeys { it.startsWith("synthetic/") }
+        .map { (path, text) -> path.removePrefix("synthetic/").removeSuffix(".json") to json.decodeFromString<FixtureInput>(text) }
+        .toMap()
+}

@@ -1,0 +1,24 @@
+{
+  "engine": "synthetic",
+  "description": "A list where every name sits above its percentage, evenly spaced, so each bare percentage is exactly as close to the name below it as to its own name above.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "Такси", "box": {"left": 0.04, "top": 0.05, "right": 0.2, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "5%", "box": {"left": 0.04, "top": 0.0725, "right": 0.09, "bottom": 0.0875}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Кафе и рестораны", "box": {"left": 0.04, "top": 0.095, "right": 0.47, "bottom": 0.11}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "3%", "box": {"left": 0.04, "top": 0.1175, "right": 0.09, "bottom": 0.1325}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Аптеки", "box": {"left": 0.04, "top": 0.14, "right": 0.23, "bottom": 0.155}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "4%", "box": {"left": 0.04, "top": 0.1625, "right": 0.09, "bottom": 0.1775}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Одежда и обувь", "box": {"left": 0.04, "top": 0.185, "right": 0.42, "bottom": 0.2}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "2%", "box": {"left": 0.04, "top": 0.2075, "right": 0.09, "bottom": 0.2225}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Отели", "box": {"left": 0.04, "top": 0.23, "right": 0.19, "bottom": 0.245}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "7%", "box": {"left": 0.04, "top": 0.2525, "right": 0.09, "bottom": 0.2675}, "confidence": 0.99, "brightness": 0.8}
+  ],
+  "entries": [
+    {"name": "Такси", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Кафе и рестораны", "percent": "3", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Аптеки", "percent": "4", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Одежда и обувь", "percent": "2", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Отели", "percent": "7", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}

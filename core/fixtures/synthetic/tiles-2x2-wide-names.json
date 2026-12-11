@@ -1,0 +1,21 @@
+{
+  "engine": "synthetic",
+  "description": "A 2 x 2 grid of stacked tiles whose names (about 250 px) are much wider than their right-aligned percentages (40 px), so a strip through the left part of both names of a column misses every percentage. The right column is shifted down by 72 px, so each left percentage shares its row with a right name only 33 px away.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "Здоровье и медицина", "box": {"left": 0.04, "top": 0.05, "right": 0.3, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "5%", "box": {"left": 0.26, "top": 0.086, "right": 0.3, "bottom": 0.101}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Магазины одежды", "box": {"left": 0.04, "top": 0.2, "right": 0.29, "bottom": 0.215}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "3%", "box": {"left": 0.26, "top": 0.236, "right": 0.3, "bottom": 0.251}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Кафе и рестораны", "box": {"left": 0.333, "top": 0.086, "right": 0.593, "bottom": 0.101}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "4%", "box": {"left": 0.553, "top": 0.122, "right": 0.593, "bottom": 0.137}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Связь и интернет", "box": {"left": 0.333, "top": 0.236, "right": 0.578, "bottom": 0.251}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "2%", "box": {"left": 0.553, "top": 0.272, "right": 0.593, "bottom": 0.287}, "confidence": 0.99, "brightness": 0.8}
+  ],
+  "entries": [
+    {"name": "Здоровье и медицина", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Кафе и рестораны", "percent": "4", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Магазины одежды", "percent": "3", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Связь и интернет", "percent": "2", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}

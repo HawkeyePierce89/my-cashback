@@ -1,0 +1,36 @@
+{
+  "engine": "paddle",
+  "image": {"width": 1280, "height": 930},
+  "lines": [
+    {
+      "text": "5% СвЯзь, Интернет и ТВ",
+      "box": {"left": 0.1516, "top": 0.0817, "right": 0.5914, "bottom": 0.1409},
+      "confidence": 0.8613,
+      "brightness": 0.7651
+    },
+    {
+      "text": "3% Аптеки",
+      "box": {"left": 0.1531, "top": 0.2785, "right": 0.3453, "bottom": 0.3290},
+      "confidence": 0.9638,
+      "brightness": 0.8416
+    },
+    {
+      "text": "4% КАфЕ И РЕСТОРАНЫ",
+      "box": {"left": 0.1539, "top": 0.4688, "right": 0.5414, "bottom": 0.5258},
+      "confidence": 0.9348,
+      "brightness": 0.8242
+    },
+    {
+      "text": "2% Медицинские услуги",
+      "box": {"left": 0.1516, "top": 0.6559, "right": 0.5867, "bottom": 0.7237},
+      "confidence": 0.9686,
+      "brightness": 0.6987
+    },
+    {
+      "text": "3% ОДеЖда и оБувь",
+      "box": {"left": 0.1516, "top": 0.8505, "right": 0.5016, "bottom": 0.9108},
+      "confidence": 0.7724,
+      "brightness": 0.7977
+    }
+  ]
+}

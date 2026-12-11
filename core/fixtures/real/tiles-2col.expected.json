@@ -1,0 +1,8 @@
+{
+  "entries": [
+    {"name": "Такси", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Кафе и рестораны", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Здоровье и медицина", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Магазины одежды", "percent": "5", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [
+    {"name": "Связь, Интернет и ТВ", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Аптеки", "percent": "3", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Кафе и рестораны", "percent": "4", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Медицинские услуги", "percent": "2", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Одежда и обувь", "percent": "3", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}

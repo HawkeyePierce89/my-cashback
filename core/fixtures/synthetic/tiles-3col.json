@@ -1,0 +1,27 @@
+{
+  "engine": "synthetic",
+  "description": "A 3-column grid of stacked tiles (name above a right-aligned percentage, 42 px apart). Each column is shifted down by 72 px from the one to its left, so every percentage shares its row with the next column's name only 33 px away: closer than its own name, and only regions stop the cross-tile pair.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "Такси", "box": {"left": 0.04, "top": 0.05, "right": 0.24, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "5%", "box": {"left": 0.2, "top": 0.086, "right": 0.24, "bottom": 0.101}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Аптеки", "box": {"left": 0.04, "top": 0.2, "right": 0.23, "bottom": 0.215}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "3%", "box": {"left": 0.2, "top": 0.236, "right": 0.24, "bottom": 0.251}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Кафе и рестораны", "box": {"left": 0.273, "top": 0.086, "right": 0.473, "bottom": 0.101}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "4%", "box": {"left": 0.433, "top": 0.122, "right": 0.473, "bottom": 0.137}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Отели", "box": {"left": 0.273, "top": 0.236, "right": 0.453, "bottom": 0.251}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "7%", "box": {"left": 0.433, "top": 0.272, "right": 0.473, "bottom": 0.287}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Одежда и обувь", "box": {"left": 0.506, "top": 0.122, "right": 0.706, "bottom": 0.137}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "2%", "box": {"left": 0.666, "top": 0.158, "right": 0.706, "bottom": 0.173}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Кино", "box": {"left": 0.506, "top": 0.272, "right": 0.676, "bottom": 0.287}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "6%", "box": {"left": 0.666, "top": 0.308, "right": 0.706, "bottom": 0.323}, "confidence": 0.99, "brightness": 0.8}
+  ],
+  "entries": [
+    {"name": "Такси", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Кафе и рестораны", "percent": "4", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Одежда и обувь", "percent": "2", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Аптеки", "percent": "3", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Отели", "percent": "7", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Кино", "percent": "6", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}
