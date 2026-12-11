@@ -204,6 +204,43 @@ class CashbackStore internal constructor(
         insertRule(bank.id, code, rule)
     }
 
+    /**
+     * Edits rule [original]: replaces it with a hand-made rule of bank [bankName] for [month] with
+     * [category], [percent] and [upTo]. The bank, the month and the category may all differ from the
+     * original's.
+     *
+     * Runs in one transaction: find or create the bank, delete the original, delete whatever rule
+     * occupies the destination (the bank, the month and the category identity, resolved as
+     * [saveManualRule] does), insert the new rule with source [RuleSource.MANUAL], and bump recency
+     * as the last step. The new rule keeps the original's recognised name only when its category
+     * identity is unchanged.
+     *
+     * Fails with [StoreError.MonthNotWritable], [StoreError.EmptyBankName],
+     * [StoreError.RuleNotFound] when [original] no longer exists, [StoreError.UnknownCategory] for a
+     * [CategoryChoice.Known] id that is not in the dictionary, and [StoreError.EmptyCategoryName] for
+     * blank free text. A failure changes nothing: the original and the destination occupant stay.
+     *
+     * @return the id of the new rule.
+     */
+    suspend fun replaceRule(
+        original: RuleId,
+        bankName: String,
+        month: YearMonth,
+        currentMonth: YearMonth,
+        category: CategoryChoice,
+        percent: Percent,
+        upTo: Boolean,
+    ): StoreResult<RuleId> = writeForBank(bankName, month, currentMonth) { bank, code ->
+        val old = db.cashbackRuleQueries.selectById(original.value).executeAsOneOrNull()
+            ?: reject(StoreError.RuleNotFound(original))
+        val rule = category.toNewRule(percent, upTo).let { rule ->
+            if (rule.identity.value == old.category_identity) rule.copy(recognizedName = old.recognized_name) else rule
+        }
+        db.cashbackRuleQueries.deleteById(original.value)
+        db.cashbackRuleQueries.deleteForBankMonthIdentity(bank.id.value, code, rule.identity.value)
+        insertRule(bank.id, code, rule)
+    }
+
     /** Deletes rule [id]. Fails with [StoreError.RuleNotFound]. Recency does not change. */
     suspend fun deleteRule(id: RuleId): StoreResult<Unit> = withDatabase {
         rejectingTransaction {

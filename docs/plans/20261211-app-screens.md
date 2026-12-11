@@ -302,19 +302,19 @@ The editor and confirmation holders observe `session.currentMonth`.
 - Modify: `data/src/commonMain/kotlin/ws/karmanov/mycashback/data/CashbackStore.kt`
 - Create: `data/src/commonTest/kotlin/ws/karmanov/mycashback/data/ReplaceRuleTest.kt`
 
-- [ ] add `replaceRule(original, bankName, month, currentMonth, category, percent, upTo)`, as described in the architecture decisions:
+- [x] add `replaceRule(original, bankName, month, currentMonth, category, percent, upTo)`, as described in the architecture decisions:
   - one transaction;
   - the destination occupant is replaced;
   - the result is a `MANUAL` rule;
   - the recognised name is kept only when the identity is unchanged;
   - recency is bumped
-- [ ] write tests:
+- [x] write tests:
   - edits that change the percent only, the bank (an existing bank and a new bank), the month (current ↔ next) and the category;
   - the destination occupied by another rule: the occupant is replaced in the same transaction;
   - the original is missing: `RuleNotFound` and nothing changes;
   - the month is not writable, or the bank name is empty: nothing changes;
   - an unknown category id: both rules are unchanged and no bank is created
-- [ ] run `./gradlew allTests` - must pass before task 5
+- [x] run `./gradlew allTests` - must pass before task 5
 
 ### Task 5: Import persistence contract separates provenance from identity
 
