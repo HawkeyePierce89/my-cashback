@@ -427,23 +427,23 @@ The editor and confirmation holders observe `session.currentMonth`.
 - Create: `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/editor/{BankField.kt,MonthField.kt,CategoryPicker.kt,PercentField.kt}`
 - Create: `shared/src/commonTest/kotlin/ws/karmanov/mycashback/ui/editor/EditorFieldsTest.kt`
 
-- [ ] `BankField` offers suggestions from `store.banks()` (most recently used first), filtered by `searchFold` substring as the user types. A new name is allowed.
-- [ ] `MonthField` offers the choices current and next, and has a `pickedByHand` flag:
+- [x] `BankField` offers suggestions from `store.banks()` (most recently used first), filtered by `searchFold` substring as the user types. A new name is allowed.
+- [x] `MonthField` offers the choices current and next, and has a `pickedByHand` flag:
   - the default comes from `importMonthChoice(today, bankHasRules(bank, current))` and is re-evaluated when the bank changes, unless the user picked a month by hand;
   - an expired selection sets `monthExpired` and clears the selection, as described in the architecture decisions
-- [ ] `CategoryPicker` shows `CategoryCatalog.search(text)` with the base rate first. Typed text is resolved through `CategoryCatalog.resolve`:
+- [x] `CategoryPicker` shows `CategoryCatalog.search(text)` with the base rate first. Typed text is resolved through `CategoryCatalog.resolve`:
   - a known result (exact or tolerant) is shown as that category;
   - "new category" is offered only for `New`;
   - `Empty` offers nothing
-- [ ] `PercentField` parses through `Percent.parse` after trimming, accepts a comma or a dot, and shows an inline error for an empty, malformed or out-of-range value
-- [ ] write tests:
+- [x] `PercentField` parses through `Percent.parse` after trimming, accepts a comma or a dot, and shows an inline error for an empty, malformed or out-of-range value
+- [x] write tests:
   - suggestions, their order and filtering;
   - the month default on the 21st and the 22nd of a 31-day month, with and without current-month rules;
   - re-evaluation when the bank changes, and no re-evaluation after a manual pick;
   - picker search by alias, and a tolerant match shown as the dictionary category without the "new" option;
   - an unknown name offered as new;
   - percent validation ("0", "100", "100,5", "1,5", "abc", "")
-- [ ] run `./gradlew allTests` - must pass before task 10
+- [x] run `./gradlew allTests` - must pass before task 10
 
 ### Task 10: Manual rule editor holder
 
