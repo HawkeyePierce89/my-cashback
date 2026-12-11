@@ -113,12 +113,12 @@ All of this stage stays inside `:core`, which remains pure Kotlin. There are thr
 - Modify: `core/src/commonMain/kotlin/ws/karmanov/mycashback/core/parser/CashbackParser.kt` (the `isBaseRate` source)
 - Create: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/category/CategoryDictionaryTest.kt`
 - Modify: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/parser/BaseRateTest.kt`
-- [ ] Define `Category(id: String, displayName: String, aliases: List<String>)` and `CategoryDictionary`:
+- [x] Define `Category(id: String, displayName: String, aliases: List<String>)` and `CategoryDictionary`:
   - `VERSION`, `categories`, `BASE_RATE_ID = "base_rate"`, `byId(id)`;
   - internal `byAliasKey(key): Category?` and `isAliasKey(key)`;
   - internal `baseRateKeys`;
   - the alias index built lazily via `categoryKey`.
-- [ ] Write the dictionary data: at least 60 categories (list in the appendix), with the alias spellings the listed banks use. Required merges:
+- [x] Write the dictionary data: at least 60 categories (list in the appendix), with the alias spellings the listed banks use. Required merges:
   - restaurants: "Рестораны", "Рестораны и кафе", "Кафе";
   - clothes: "Магазины одежды", "Одежда";
   - medicine: "Медицинские услуги", "Медицинские клиники", "Здоровье и медицина";
@@ -126,18 +126,18 @@ All of this stage stays inside `:core`, which remains pure Kotlin. There are thr
   - supermarkets: "Продукты", "Продуктовые магазины";
   - fuel: "Топливо", "Заправки";
   - railway: "ЖД", "Ж/д", "Ж/Д", "ЖД билеты".
-- [ ] Keep these separate: fast food, pharmacies, car services, car parts, hotels, air and railway tickets, taxi. Do not list "Туту Отели".
-- [ ] Move the stage 1 base-rate spellings into `base_rate` (display name "Всё остальное"). The parser's `isBaseRate` now reads `CategoryDictionary.baseRateKeys`. Delete `BaseRate.kt`.
-- [ ] Validation tests:
+- [x] Keep these separate: fast food, pharmacies, car services, car parts, hotels, air and railway tickets, taxi. Do not list "Туту Отели".
+- [x] Move the stage 1 base-rate spellings into `base_rate` (display name "Всё остальное"). The parser's `isBaseRate` now reads `CategoryDictionary.baseRateKeys`. Delete `BaseRate.kt`.
+- [x] Validation tests:
   - at least 60 categories;
   - unique ids matching the slug pattern;
   - no empty alias (raw or key);
   - no alias key in two categories;
   - each display name is an alias of its own category;
   - every alias resolves to its own category through the index.
-- [ ] Tests for every required merge and non-merge at the key level, and for the two-letter alias keys `жд`, `тв`.
-- [ ] Keep `BaseRateTest`'s stage 1 assertions passing, with the key list now taken from the dictionary.
-- [ ] Run `./gradlew :core:allTests :shared:allTests`. It must pass before task 2.
+- [x] Tests for every required merge and non-merge at the key level, and for the two-letter alias keys `жд`, `тв`.
+- [x] Keep `BaseRateTest`'s stage 1 assertions passing, with the key list now taken from the dictionary.
+- [x] Run `./gradlew :core:allTests :shared:allTests`. It must pass before task 2.
 
 ### Task 2: Normaliser
 

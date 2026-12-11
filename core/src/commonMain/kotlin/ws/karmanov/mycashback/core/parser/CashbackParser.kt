@@ -1,5 +1,7 @@
 package ws.karmanov.mycashback.core.parser
 
+import ws.karmanov.mycashback.core.category.CategoryDictionary
+
 /**
  * Turns one OCR pass over a cashback screenshot into cashback entries.
  *
@@ -10,7 +12,7 @@ package ws.karmanov.mycashback.core.parser
  * 3. derive column regions so that no pairing crosses a tile boundary (see [ColumnRegions]);
  * 4. pair name candidates with bare percentages inside each region (see [LinePairing]); unpaired
  *    lines are dropped, which removes headings, buttons and captions;
- * 5. flag the base rate (see [BASE_RATE_KEYS]);
+ * 5. flag the base rate (see [isBaseRate]);
  * 6. sort into reading order (see [readingOrder]);
  * 7. mark selection from brightness: dimmed entries are kept but not selected (see [SelectionClassifier]);
  * 8. remove duplicates: identity is `(key, percent)`, and the first entry in reading order wins
@@ -117,3 +119,10 @@ private fun union(a: Rect, b: Rect) = Rect(
     right = maxOf(a.right, b.right),
     bottom = maxOf(a.bottom, b.bottom),
 )
+
+/**
+ * Whether the category with comparison key [key] is the base rate (parser step 5): one of the alias
+ * keys of [CategoryDictionary.BASE_RATE_ID]. "Все покупки", "ВСЕ поКупки" and "На всё" match;
+ * "Все для дома" does not.
+ */
+internal fun isBaseRate(key: String): Boolean = key in CategoryDictionary.baseRateKeys
