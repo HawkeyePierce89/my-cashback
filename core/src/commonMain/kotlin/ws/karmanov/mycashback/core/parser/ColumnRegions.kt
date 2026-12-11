@@ -45,8 +45,25 @@ internal data class ColumnLayout(
  *    crossed by the fewest segments (nearest the stretch's centre on a tie), widened until it meets
  *    the nearest segment that does not cross it.
  * 3. Regions: the bands between gutters are walked left to right and merged into the current region
- *    until it holds a name (a candidate or a self-contained entry) and a percentage (bare or
- *    self-contained); then the region closes. Trailing bands that never complete join the last region.
+ *    until it holds a name (a pairable candidate or a self-contained entry) and a percentage (a bare
+ *    one that satisfies a pairing shape with some candidate, or a self-contained one); then the region
+ *    closes. Candidates and percentages that cannot pair with anything do not count, so stray text
+ *    never closes a region early. Trailing bands that never complete join the last region.
+ *
+ *    In a single row of side-by-side tiles, an incomplete tile would merge into its neighbour and
+ *    hand it the wrong counterpart. So the walk is also run for each tile order (name first,
+ *    percentage first), where a band holding only the second kind of line cannot open a region (bands
+ *    holding only lines that cannot pair open nothing, so the first occupied band opens it) and
+ *    an incomplete tail is a region of its own; such regions pair nothing. The order whose walk
+ *    closes more regions wins, unless the plain walk closes more than either. When the two orders
+ *    close equally many regions but partition the bands differently (one line missing at a row's
+ *    edge, or in the middle of two tiles, reads the same mirrored), the order whose closed regions
+ *    keep their lines closer together in total wins (measured between consecutive bands holding
+ *    countable lines, so a band of stray lines between them widens the distance), since a tile's own
+ *    lines sit closer together than a neighbour's; the totals must differ by at least half a line height. Otherwise the reading is
+ *    ambiguous and the bands are split wherever either order splits them, so nothing is paired
+ *    across a boundary that either reading draws. When both orders give the same partition, the
+ *    plain walk is kept.
  *
  * A segment that crosses a region boundary belongs to no region; by construction it can only be a
  * name candidate with no pairable percentage.
@@ -65,6 +82,7 @@ internal object ColumnRegions {
 
     fun layout(segments: List<Segment>, lineHeight: Double): ColumnLayout {
         val pairable = LinePairing.pairableNames(segments, lineHeight)
+        val pairablePercents = LinePairing.pairablePercents(segments, lineHeight)
         val blocking = segments.indices.filter { segments[it].kind !is SegmentKind.NameCandidate || it in pairable }
         val loose = segments.indices.filter { segments[it].kind is SegmentKind.NameCandidate && it !in pairable }
 
@@ -73,7 +91,7 @@ internal object ColumnRegions {
             .filter { (left, right) -> right - left >= lineHeight }
             .mapNotNull { (left, right) -> gutterIn(left, right, segments, loose, lineHeight) }
 
-        val regions = regions(segments, gutters)
+        val regions = regions(segments, gutters, pairable, pairablePercents, lineHeight)
         val regionOf = segments.map { segment -> regions.indexOfFirst { it.contains(segment.rect) } }
         return ColumnLayout(gutters, regions, regionOf, pairable)
     }
@@ -117,13 +135,33 @@ internal object ColumnRegions {
         return Gutter(gutterLeft, gutterRight, crossed)
     }
 
-    private fun regions(segments: List<Segment>, gutters: List<Gutter>): List<Region> {
+    /** Which kind of line a side-by-side tile starts with, left to right. */
+    private enum class TileOrder { NAME_FIRST, PERCENT_FIRST }
+
+    /** A partition of the bands into groups, and the groups among them that hold both a name and a percentage. */
+    private class Walk(val groups: List<IntRange>, val completeGroups: List<IntRange>) {
+        val complete: Int get() = completeGroups.size
+    }
+
+    /**
+     * Two tile orders whose walks close equally many regions are told apart only when their tiles'
+     * inner separations differ in total by at least this share of a line height.
+     */
+    private const val ORDER_GAP_MARGIN: Double = 0.5
+
+    private fun regions(
+        segments: List<Segment>,
+        gutters: List<Gutter>,
+        pairable: Set<Int>,
+        pairablePercents: Set<Int>,
+        lineHeight: Double,
+    ): List<Region> {
         val bandCount = gutters.size + 1
         val bandLeft = { band: Int -> if (band == 0) Double.NEGATIVE_INFINITY else gutters[band - 1].right }
         val bandRight = { band: Int -> if (band == gutters.size) Double.POSITIVE_INFINITY else gutters[band].left }
         val hasName = BooleanArray(bandCount)
         val hasPercent = BooleanArray(bandCount)
-        for (segment in segments) {
+        for ((i, segment) in segments.withIndex()) {
             val band = (0 until bandCount).firstOrNull { segment.rect.left >= bandLeft(it) && segment.rect.right <= bandRight(it) }
                 ?: continue
             when (segment.kind) {
@@ -131,29 +169,103 @@ internal object ColumnRegions {
                     hasName[band] = true
                     hasPercent[band] = true
                 }
-                is SegmentKind.NameCandidate -> hasName[band] = true
-                is SegmentKind.BarePercent -> hasPercent[band] = true
+                // A candidate or a percentage that cannot pair with anything never completes a region.
+                is SegmentKind.NameCandidate -> if (i in pairable) hasName[band] = true
+                is SegmentKind.BarePercent -> if (i in pairablePercents) hasPercent[band] = true
                 is SegmentKind.Noise -> Unit
             }
         }
 
+        val greedy = walk(hasName, hasPercent, order = null)
+        val nameFirst = walk(hasName, hasPercent, TileOrder.NAME_FIRST)
+        val percentFirst = walk(hasName, hasPercent, TileOrder.PERCENT_FIRST)
+        val groups = when {
+            greedy.complete > max(nameFirst.complete, percentFirst.complete) -> greedy.groups
+            nameFirst.complete > percentFirst.complete -> nameFirst.groups
+            percentFirst.complete > nameFirst.complete -> percentFirst.groups
+            nameFirst.groups == percentFirst.groups -> greedy.groups
+            else -> {
+                // Mirrored readings of one row: a tile's own lines sit closer than its neighbour's.
+                val occupied = BooleanArray(bandCount) { hasName[it] || hasPercent[it] }
+                val nameFirstGap = innerSeparation(nameFirst, occupied, gutters)
+                val percentFirstGap = innerSeparation(percentFirst, occupied, gutters)
+                val margin = ORDER_GAP_MARGIN * lineHeight
+                when {
+                    nameFirstGap + margin <= percentFirstGap -> nameFirst.groups
+                    percentFirstGap + margin <= nameFirstGap -> percentFirst.groups
+                    else -> commonRefinement(nameFirst.groups, percentFirst.groups)
+                }
+            }
+        }
+        return groups.map { Region(bandLeft(it.first), bandRight(it.last)) }
+    }
+
+    /**
+     * The total horizontal separation between the countable lines inside the complete groups of
+     * [walk]: for each two consecutive [occupied] bands in a group, the distance from the first one's
+     * right edge to the second one's left edge. Empty bands between them (lines that cannot pair)
+     * count as separation; empty bands before a group's first occupied band do not.
+     */
+    private fun innerSeparation(walk: Walk, occupied: BooleanArray, gutters: List<Gutter>): Double =
+        walk.completeGroups.sumOf { group ->
+            group.filter { occupied[it] }.zipWithNext { a, b -> gutters[b - 1].right - gutters[a].left }.sum()
+        }
+
+    /**
+     * The coarsest partition that refines both [a] and [b]: a band range stays whole only where both
+     * partitions keep it whole, so no region spans lines that either reading assigns to different tiles.
+     */
+    private fun commonRefinement(a: List<IntRange>, b: List<IntRange>): List<IntRange> {
+        val starts = (a.map { it.first } + b.map { it.first }).distinct().sorted()
+        val end = max(a.last().last, b.last().last)
+        return starts.mapIndexed { i, start -> start..(if (i == starts.lastIndex) end else starts[i + 1] - 1) }
+    }
+
+    /**
+     * Walks the bands left to right, merging them into the current group until it holds a name and
+     * a percentage. With no [order], trailing bands that never complete join the last group. With an
+     * [order], a band that holds only the second kind of line cannot open a group: it closes, together
+     * with any empty bands before it, a group of its own. Trailing bands that never complete form a
+     * group of their own too; such groups pair nothing. Empty bands (only lines that cannot pair)
+     * never open a group, so they cannot shield a second-kind-only band behind them.
+     */
+    private fun walk(hasName: BooleanArray, hasPercent: BooleanArray, order: TileOrder?): Walk {
+        val bandCount = hasName.size
         val groups = mutableListOf<IntRange>()
+        val completeGroups = mutableListOf<IntRange>()
         var first = 0
         var name = false
         var percent = false
         for (band in 0 until bandCount) {
+            // Bands holding no countable line open nothing: the group opens at its first occupied band.
+            if (!name && !percent && order != null) {
+                val secondKindOnly = when (order) {
+                    TileOrder.NAME_FIRST -> hasPercent[band] && !hasName[band]
+                    TileOrder.PERCENT_FIRST -> hasName[band] && !hasPercent[band]
+                }
+                if (secondKindOnly) {
+                    groups += first..band
+                    first = band + 1
+                    continue
+                }
+            }
             name = name || hasName[band]
             percent = percent || hasPercent[band]
             if (name && percent) {
                 groups += first..band
+                completeGroups += first..band
                 first = band + 1
                 name = false
                 percent = false
             }
         }
         if (first < bandCount) {
-            if (groups.isEmpty()) groups += first until bandCount else groups[groups.lastIndex] = groups.last().first until bandCount
+            if (order == null && groups.isNotEmpty()) {
+                groups[groups.lastIndex] = groups.last().first until bandCount
+            } else {
+                groups += first until bandCount
+            }
         }
-        return groups.map { Region(bandLeft(it.first), bandRight(it.last)) }
+        return Walk(groups, completeGroups)
     }
 }

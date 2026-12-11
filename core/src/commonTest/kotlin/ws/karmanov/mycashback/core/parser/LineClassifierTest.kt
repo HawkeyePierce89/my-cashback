@@ -124,6 +124,14 @@ class LineClassifierTest {
     }
 
     @Test
+    fun namesPrecedingPercentagesEndAtTheLastPercentage() {
+        val parts = segments("Такси 5% Кафе 3% Условия начисления")
+        val entries = parts.map { assertIs<SegmentKind.Entry>(it.kind) }
+        assertEquals(listOf("Такси" to "5", "Кафе" to "3"), entries.map { it.name to it.percent.value })
+        assertEquals("Кафе 3%", parts.last().text)
+    }
+
+    @Test
     fun aStrayLetterBeforeTheFirstPercentageKeepsNamesFollowing() {
         // One letter (an icon fragment) is not a name, so names still follow their percentages.
         for (text in listOf("Ж 5% Такси 3% Отели", "> 5% Такси 3% Отели")) {

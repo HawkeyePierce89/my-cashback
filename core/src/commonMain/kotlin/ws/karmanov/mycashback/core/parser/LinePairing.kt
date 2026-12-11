@@ -78,6 +78,18 @@ internal object LinePairing {
     }
 
     /**
+     * Indices of the bare percentages in [segments] that satisfy some pairing shape with at least one
+     * name candidate anywhere on the page, regardless of regions.
+     */
+    fun pairablePercents(segments: List<Segment>, lineHeight: Double): Set<Int> {
+        val names = segments.filter { it.kind is SegmentKind.NameCandidate }
+        return segments.indices.filterTo(mutableSetOf()) { i ->
+            val segment = segments[i]
+            segment.kind is SegmentKind.BarePercent && names.any { canPair(it.rect, segment.rect, lineHeight) }
+        }
+    }
+
+    /**
      * Pairs name candidates with bare percentages inside one region only. A segment whose
      * [regionOf] value is negative belongs to no region and is never paired; each name and each
      * percentage is used at most once.

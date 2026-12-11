@@ -127,9 +127,9 @@ private fun Char.isNameSeparator(): Boolean = this in "-–—:•·" || isWhite
  *
  * Splitting: a line with zero or one percentage is one segment. A line with two or more is split
  * into one segment per percentage. When the text before the first percentage has at least two
- * letters, names precede their percentages and each segment ends at its percentage (the last one
- * runs to the end of the line). Otherwise names follow their percentages and each segment runs from
- * its percentage to the next one. A split segment's box is the horizontal slice of the line box
+ * letters, names precede their percentages and each segment ends at its percentage, so text after
+ * the last percentage belongs to no segment. Otherwise names follow their percentages and each
+ * segment runs from its percentage to the next one. A split segment's box is the horizontal slice of the line box
  * proportional to its character offsets, and it inherits the line's confidence and brightness.
  *
  * Classification:
@@ -155,7 +155,7 @@ internal object LineClassifier {
             val rawEnd: Int
             if (namesPrecede) {
                 rawStart = if (i == 0) 0 else matches[i - 1].end
-                rawEnd = if (i == matches.lastIndex) line.text.length else match.end
+                rawEnd = match.end
             } else {
                 rawStart = match.start
                 rawEnd = if (i == matches.lastIndex) line.text.length else matches[i + 1].start

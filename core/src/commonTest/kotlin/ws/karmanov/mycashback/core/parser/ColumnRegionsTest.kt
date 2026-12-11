@@ -205,6 +205,140 @@ class ColumnRegionsTest {
     }
 
     @Test
+    fun unpairableStrayLinesDoNotCloseARegion() {
+        // Percentages left of names: a stray caption far below sits in the left percentage band.
+        val percentFirst = listOf(
+            pxLine("5%", 40, 300, 90, 330), pxLine("Такси", 150, 300, 400, 330),
+            pxLine("3%", 530, 300, 580, 330), pxLine("Аптеки", 680, 300, 900, 330),
+            pxLine("7%", 40, 600, 90, 630), pxLine("Отели", 150, 600, 400, 630),
+            pxLine("4%", 530, 600, 580, 630), pxLine("Кафе", 680, 600, 900, 630),
+            pxLine("Акция", 40, 1200, 95, 1230),
+        )
+        // Names left of percentages: a stray percentage far below sits in the left name band.
+        val nameFirst = listOf(
+            pxLine("Такси", 40, 300, 250, 330), pxLine("5%", 420, 300, 470, 330),
+            pxLine("Аптеки", 530, 300, 800, 330), pxLine("3%", 910, 300, 960, 330),
+            pxLine("Отели", 40, 600, 220, 630), pxLine("7%", 420, 600, 470, 630),
+            pxLine("Кафе", 530, 600, 760, 630), pxLine("4%", 910, 600, 960, 630),
+            pxLine("10%", 40, 1200, 90, 1230),
+        )
+        for (lines in listOf(percentFirst, nameFirst)) {
+            val page = pxPage(lines)
+            val analysis = PageAnalysis(page)
+            assertEquals(2, analysis.layout.regions.size, "${lines.last().text}: one region per tile column")
+            assertEquals(
+                listOf("Такси" to "5", "Аптеки" to "3", "Отели" to "7", "Кафе" to "4"),
+                namesAndPercents(CashbackParser.parse(page)),
+                lines.last().text,
+            )
+        }
+    }
+
+    @Test
+    fun incompleteTileInASingleRowNeverLendsItsLineToANeighbour() {
+        // Names first; the middle tile's name is missing and its "3%" is nearer "Аптеки" than "7%" is.
+        val missingName = pxPage(
+            pxLine("Такси", 40, 300, 200, 330), pxLine("5%", 280, 300, 330, 330),
+            pxLine("3%", 600, 300, 650, 330),
+            pxLine("Аптеки", 700, 300, 850, 330), pxLine("7%", 920, 300, 970, 330),
+        )
+        assertEquals(listOf("Такси" to "5", "Аптеки" to "7"), namesAndPercents(CashbackParser.parse(missingName)))
+
+        // Percentages first; the middle tile's percentage is missing and "Аптеки" is nearer "7%" than "Отели" is.
+        val missingPercent = pxPage(
+            pxLine("5%", 40, 300, 90, 330), pxLine("Такси", 150, 300, 300, 330),
+            pxLine("Аптеки", 350, 300, 500, 330),
+            pxLine("7%", 560, 300, 610, 330), pxLine("Отели", 680, 300, 830, 330),
+        )
+        assertEquals(listOf("Такси" to "5", "Отели" to "7"), namesAndPercents(CashbackParser.parse(missingPercent)))
+    }
+
+    @Test
+    fun incompleteTileAtARowEdgeNeverLendsItsLineToANeighbour() {
+        // Tiles 380 px apart; a tile's own lines are 60 px apart, neighbouring tiles' lines 110 px.
+        // Names first, the first tile's name is missing: "5% | Такси 3% | Аптеки 7%".
+        val leadingName = pxPage(
+            pxLine("5%", 40, 300, 90, 330),
+            pxLine("Такси", 200, 300, 360, 330), pxLine("3%", 420, 300, 470, 330),
+            pxLine("Аптеки", 580, 300, 740, 330), pxLine("7%", 800, 300, 850, 330),
+        )
+        assertEquals(listOf("Такси" to "3", "Аптеки" to "7"), namesAndPercents(CashbackParser.parse(leadingName)))
+
+        // Percentages first, the last tile's name is missing: the same five bands, mirrored gaps.
+        val trailingName = pxPage(
+            pxLine("5%", 40, 300, 90, 330), pxLine("Такси", 150, 300, 310, 330),
+            pxLine("3%", 420, 300, 470, 330), pxLine("Аптеки", 530, 300, 690, 330),
+            pxLine("7%", 800, 300, 850, 330),
+        )
+        assertEquals(listOf("Такси" to "5", "Аптеки" to "3"), namesAndPercents(CashbackParser.parse(trailingName)))
+
+        // Names first, the last tile's percentage is missing: "Такси 5% | Аптеки 3% | Отели".
+        val trailingPercent = pxPage(
+            pxLine("Такси", 40, 300, 200, 330), pxLine("5%", 260, 300, 310, 330),
+            pxLine("Аптеки", 420, 300, 580, 330), pxLine("3%", 640, 300, 690, 330),
+            pxLine("Отели", 800, 300, 960, 330),
+        )
+        assertEquals(listOf("Такси" to "5", "Аптеки" to "3"), namesAndPercents(CashbackParser.parse(trailingPercent)))
+
+        // Percentages first, the first tile's percentage is missing: "Такси | 3% Аптеки | 7% Отели".
+        val leadingPercent = pxPage(
+            pxLine("Такси", 40, 300, 200, 330),
+            pxLine("3%", 310, 300, 360, 330), pxLine("Аптеки", 420, 300, 580, 330),
+            pxLine("7%", 690, 300, 740, 330), pxLine("Отели", 800, 300, 960, 330),
+        )
+        assertEquals(listOf("Аптеки" to "3", "Отели" to "7"), namesAndPercents(CashbackParser.parse(leadingPercent)))
+    }
+
+    @Test
+    fun bandHoldingOnlyUnpairableLinesDoesNotOpenATile() {
+        // A stray percentage far below forms a band of its own, left of "5% | Такси 3% | Аптеки 7%".
+        val nameFirst = pxPage(
+            pxLine("10%", 10, 1200, 50, 1230),
+            pxLine("5%", 120, 300, 160, 330),
+            pxLine("Такси", 270, 300, 410, 330), pxLine("3%", 470, 300, 510, 330),
+            pxLine("Аптеки", 620, 300, 760, 330), pxLine("7%", 820, 300, 860, 330),
+        )
+        assertEquals(listOf("Такси" to "3", "Аптеки" to "7"), namesAndPercents(CashbackParser.parse(nameFirst)))
+
+        // Mirrored, percentages first: the same stray band left of "Такси | 3% Аптеки | 7% Отели".
+        val percentFirst = pxPage(
+            pxLine("10%", 10, 1200, 50, 1230),
+            pxLine("Такси", 120, 300, 260, 330),
+            pxLine("3%", 370, 300, 410, 330), pxLine("Аптеки", 470, 300, 610, 330),
+            pxLine("7%", 720, 300, 760, 330), pxLine("Отели", 820, 300, 960, 330),
+        )
+        assertEquals(listOf("Аптеки" to "3", "Отели" to "7"), namesAndPercents(CashbackParser.parse(percentFirst)))
+    }
+
+    @Test
+    fun unpairableLineBetweenTwoTilesWidensTheGapItSitsIn() {
+        // Names first, "5% | Такси 3% | Аптеки 7%": a stray percentage far below sits between "5%" and
+        // "Такси". The gutters beside it are narrow, but "5%" is 140 px from "Такси" while "3%" is
+        // 70 px from "Аптеки", so the percentage-first reading must not win.
+        val page = pxPage(
+            pxLine("5%", 40, 300, 90, 330),
+            pxLine("10%", 120, 1200, 170, 1230),
+            pxLine("Такси", 230, 300, 390, 330), pxLine("3%", 450, 300, 500, 330),
+            pxLine("Аптеки", 570, 300, 730, 330), pxLine("7%", 790, 300, 840, 330),
+        )
+        assertEquals(5, PageAnalysis(page).layout.gutters.size, "the stray percentage forms a band of its own")
+        assertEquals(listOf("Такси" to "3", "Аптеки" to "7"), namesAndPercents(CashbackParser.parse(page)))
+    }
+
+    @Test
+    fun evenlySpacedRowWithAnEdgeTileIncompleteIsNotCrossPaired() {
+        // Every gap is 80 px, so both tile orders read equally well; no reading may win by accident.
+        val page = pxPage(
+            pxLine("5%", 40, 300, 90, 330), pxLine("Такси", 170, 300, 330, 330),
+            pxLine("3%", 410, 300, 460, 330), pxLine("Аптеки", 540, 300, 700, 330),
+            pxLine("7%", 780, 300, 830, 330),
+        )
+        val analysis = PageAnalysis(page)
+        assertEquals(5, analysis.layout.regions.size, "the bands split wherever either reading splits them")
+        assertEquals(emptyList(), namesAndPercents(CashbackParser.parse(page)))
+    }
+
+    @Test
     fun pageWithoutPercentagesIsOneRegion() {
         val analysis = PageAnalysis(syntheticPage("no-categories"))
         assertTrue(analysis.layout.gutters.isEmpty())
