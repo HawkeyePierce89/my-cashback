@@ -87,12 +87,50 @@ tasks.named("check") {
     dependsOn("verifyManifestPermissions")
 }
 
+// The real screenshots and their expectations for the OCR device tests (src/androidTest), copied
+// from core/fixtures/real into the test APK's assets under real/. Only the kinds the tests read.
+abstract class SyncOcrTestFixtures : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val fixtures: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val fileSystem: FileSystemOperations
+
+    @TaskAction
+    fun sync() {
+        fileSystem.sync {
+            from(fixtures)
+            into(outputDir.dir("real"))
+        }
+    }
+}
+val syncOcrTestFixtures = tasks.register<SyncOcrTestFixtures>("syncOcrTestFixtures") {
+    fixtures.from(
+        rootProject.fileTree("core/fixtures/real") {
+            include("*.jpg", "*.import.json", "*.paddle.json", "*.vision.json", "*.pixels.json")
+        },
+    )
+}
+androidComponents {
+    onVariants { variant ->
+        variant.androidTest?.sources?.assets?.addGeneratedSourceDirectory(syncOcrTestFixtures, SyncOcrTestFixtures::outputDir)
+    }
+}
+
 dependencies {
     implementation(project(":shared"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.onnxruntime.android)
+    // The OCR engine runs on Dispatchers.Default and is cancellable (:shared keeps it implementation).
+    implementation(libs.kotlinx.coroutines.core)
 
     // Test-only: none of these is packaged into the app.
+    // JVM unit tests of the pure OCR steps (src/test): kotlin.test on JUnit 4, which AGP runs.
+    testImplementation(kotlin("test-junit"))
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
     // runAndroidComposeUiTest on the emulator; the debug-only manifest registers its host Activity.

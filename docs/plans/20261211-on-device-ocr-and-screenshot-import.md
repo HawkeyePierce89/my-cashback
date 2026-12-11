@@ -291,36 +291,41 @@ Decisions made in this plan:
 ### Task 9: Android ONNX recognition pipeline
 
 **Files:**
-- Create: `androidApp/src/main/kotlin/ws/karmanov/mycashback/ocr/{ImageDecoding,BitmapPixels,PaddleDetector,DbPostProcess,PaddleRecognizer,CtcDecoder,PaddleOcrEngine}.kt`
+- Create: `androidApp/src/main/kotlin/ws/karmanov/mycashback/ocr/{ImageDecoding,BitmapPixels,PaddleDetector,DbPostProcess,PaddleRecognizer,CtcDecoder,PaddleOcrEngine,ImageResize}.kt`
 - Create: `androidApp/src/test/kotlin/ws/karmanov/mycashback/ocr/{DbPostProcessTest,CtcDecoderTest,ImageDecodingTest}.kt`
 - Create: `androidApp/src/androidTest/kotlin/ws/karmanov/mycashback/ocr/{PaddleImportTest,PaddleBrightnessTest,PaddleEngineTest}.kt`; androidTest assets synced from `core/fixtures/real/*.{jpg,import.json,paddle.json,pixels.json}`
 
-- [ ] Decoding:
+- [x] Decoding:
   - read the stream from the `ContentResolver` (no copy to app storage) and read the orientation with the platform `android.media.ExifInterface(InputStream)`, available since API 24, so no new dependency;
   - decode with `BitmapFactory`, `inPreferredColorSpace = SRGB` and `ARGB_8888`, using an `inSampleSize` that keeps at most 8.4 MP (1300×6000 decodes at full size);
   - apply the EXIF rotation or flip;
   - report the original oriented size;
   - a decode failure becomes `IMAGE_UNREADABLE`.
-- [ ] Detection, mirroring rapidocr 3.10.1:
+  - Done with one addition: `ExifInterface` reads through `FullReadInputStream`. API 26's `ExifInterface` checks the format with one 5000-byte read and silently drops the EXIF data when that read comes back short, which a pipe-backed content stream can do. A file under 5000 bytes still loses its orientation on API 26; no screenshot is that small.
+- [x] Detection, mirroring rapidocr 3.10.1:
   - the image is split by `VerticalTiling`, and each tile is resized as the reference resizes a whole image: longest side ≤ 2000, then shortest side ≥ 736, each side rounded to a multiple of 32;
   - channels go in BGR order, normalised as `(x / 255 − 0.5) / 0.5`, in NCHW layout;
   - DB post-processing in pure Kotlin: threshold 0.3, a 2×2 dilation, connected components → axis-aligned boxes, the mean probability score ≥ 0.5 (`box_thresh`), unclip ratio 1.6 (distance = area × 1.6 / perimeter), the minimum side 3 before and 5 after unclip, at most 1000 candidates;
   - boxes are mapped back to original pixels and kept by tile ownership.
-- [ ] Recognition:
+  - Done as specified. The resize is a pure-Kotlin port of `cv2.resize` `INTER_LINEAR` (`ImageResize.kt`, rounded back to 8 bits), and sizes round half to even as Python does. One difference from the reference: an image over 2000 px is resized once from the original to the detector size, where rapidocr resizes twice.
+- [x] Recognition:
   - crops are axis-aligned;
   - batches of 6 are sorted by aspect ratio; each crop is 48 px high, the width is `48 × max(320/48, max ratio in the batch)`, and the crop is resized to `min(width, ceil(48 × ratio))` and zero-padded on the right, BGR, normalised like detection;
   - CTC greedy decoding uses the metadata `character` list (blank at 0, a space appended);
   - the confidence is the mean of the kept character probabilities, and lines under 0.5 (`text_score`) or empty are dropped.
-- [ ] Assembly goes through `OcrPageBuilder` with `BitmapPixels` for brightness. Lines keep the engine output order: boxes sorted top-to-bottom, then left-to-right.
-- [ ] `PaddleOcrEngine`:
+  - Like the reference, a crop at least 1.5 times taller than wide is turned 90° counter-clockwise (`get_rotate_crop_image`). The character list comes from the model metadata: 850 characters, plus the blank and the space, give the model's 852 classes.
+- [x] Assembly goes through `OcrPageBuilder` with `BitmapPixels` for brightness. Lines keep the engine output order: boxes sorted top-to-bottom, then left-to-right.
+- [x] `PaddleOcrEngine`:
   - the sessions are created lazily on the first `recognise` under a `Mutex`, reused, and released by `release()`, which is deferred while a recognition runs;
   - it runs on `Dispatchers.Default`, with `ensureActive()` between tiles and batches, and `RunOptions.setTerminate(true)` on cancellation;
   - any exception from ONNX Runtime becomes `RECOGNITION_FAILED`.
-- [ ] JVM unit tests:
+  - Recognitions run one at a time under the `Mutex`. Each model loads from a memory-mapped APK asset (`AssetOcrModels`), and the CPU arena is off because input sizes change with every image. A model run that cancellation terminates is reported as a cancellation, not as `RECOGNITION_FAILED`.
+- [x] JVM unit tests:
   - DB post-processing on hand-made probability maps: threshold, unclip, minimum size and score filters;
   - CTC on hand-made logits: repeats, blanks and confidence;
   - sample-size and orientation matrix math.
-- [ ] Instrumented tests on API 26:
+  - Done: 34 JVM tests in `DbPostProcessTest`, `CtcDecoderTest`, `ImageDecodingTest` and `PaddlePreprocessingTest` (detector sizes, reading order, batching, rotation, the linear resize, the BGR planes). `testImplementation(kotlin("test-junit"))` is the JUnit 4 variant of `kotlin("test")`, which AGP runs. The Android `Matrix` side of the orientation is checked on the device by `ImageDecodingDeviceTest`, for all 8 orientations and for sampling a 12 MP image.
+- [x] Instrumented tests on API 26:
   - `PaddleImportTest`: each real screenshot through the real engine and `CashbackImport.entries`, compared in full with `<shot>.import.json`; timing per screenshot is logged and recorded;
   - an EXIF-rotated copy, written to the test's cache dir, gives the same entries;
   - `rows-selectable` stacked 5 times (797×6400) gives each line 5 times with boxes matching the single run at IoU ≥ 0.7, with no out-of-memory error;
@@ -329,8 +334,18 @@ Decisions made in this plan:
   - cancellation stops the run;
   - `PaddleEngineTest`: lazy creation, reuse, release, and recreation after release;
   - `PaddleBrightnessTest` (the Android decoding check, separate from the shared same-pixel regression of Task 5): brightness from `BitmapFactory` pixels against the fixture values, within 0.02 (a different JPEG decoder from the fixture tool), with the maximum deviation logged. It also measures the `<shot>.pixels.json` crops through `BitmapPixels` built from those exact bytes and expects the Task 5 tolerance of 0.0001, so a difference is attributed to decoding and not to the pixel plumbing.
-- [ ] If an expected entry is not reached, stop and record it in `docs/ocr.md` and in this plan, with the raw Android lines. Apply only a strictly needed parser fix, with a fixture test.
-- [ ] Run the gates, the unit tests and the instrumented tests (`tools/android/connected-api26.sh`). They must pass before Task 10.
+  - Results on the API 26 emulator (`Medium_Phone_2.avd`, arm64):
+    - all three screenshots give exactly their `.import.json` entries. The Android line counts equal the reference (rows-dark 5, rows-selectable 18, tiles-2col 7);
+    - time per screenshot: rows-dark 450 ms including session creation (370 ms warm), rows-selectable 487 ms (479 ms warm), tiles-2col 384 ms (367 ms warm);
+    - the EXIF-rotated copy (stored turned 90°, tagged `ROTATE_270`) gives the same entries in 524 ms;
+    - the 797×6400 stack gives 90 lines for 18 × 5, minimum IoU 0.852, in 2.5 s and 20 model runs, and its import equals the single screenshot's. 9 of the 90 lines differ from the single run only in letter case ("ОтелИ" against "Отели"), because each tile gives the detector other context; the parser ignores case, so the test compares text without case;
+    - cancellation after the first model run returns in 4 ms, and no further model run starts;
+    - brightness: the `BitmapFactory` pixels deviate at most 0.00027 over 61 lines (both engines' boxes); the same-pixel check deviates at most 0.000048 over the 16 samples;
+  - The fixtures are synced by `:androidApp:syncOcrTestFixtures` into the test APK's `real/` assets. The `.vision.json` files are synced too, because the same-pixel samples include Vision lines. `ImageDecodingDeviceTest` and `OcrTestSupport.kt` are extra androidTest files.
+- [x] If an expected entry is not reached, stop and record it in `docs/ocr.md` and in this plan, with the raw Android lines. Apply only a strictly needed parser fix, with a fixture test.
+  - Not needed: every expected entry is reached on Android with ONNX Runtime 1.28.0, and the parser is unchanged.
+- [x] Run the gates, the unit tests and the instrumented tests (`tools/android/connected-api26.sh`). They must pass before Task 10.
+  - All pass: `allTests`, assembleDebug/Release, lintDebug, testDebugUnitTest (34), `:androidApp:check`, the migration check, `-p buildSrc test`, `connected-api26.sh` (17/17 on API 26) and the iOS app build.
 
 ### Task 10: Android picker, source and wiring
 
