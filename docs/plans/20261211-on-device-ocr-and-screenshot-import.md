@@ -49,7 +49,7 @@ Decisions made in this plan:
   - `testStore()`, `FailingDriver`, `HeldDispatcher` and `FakeClock` in the tests;
   - `verifyNoHardcodedText` (no Cyrillic in `*Main` sources).
 - Dependencies (each with its reason; none does networking, analytics or crash reporting):
-  - `com.microsoft.onnxruntime:onnxruntime-android` (MIT): runs the PaddleOCR ONNX models on Android. It is pinned to `1.32.0`, the version the reference pipeline uses; if that version is not published for Android, the newest published one is used and recorded. No transitive network code.
+  - `com.microsoft.onnxruntime:onnxruntime-android` (MIT): runs the PaddleOCR ONNX models on Android. It is pinned to `1.32.0`, the version the reference pipeline uses; if that version is not published for Android, the newest published one is used and recorded. No transitive network code. (Task 8: pinned to `1.28.0` instead, because 1.29.0 and later bundle Microsoft 1DS telemetry with network permissions; see Task 8.)
   - Test-only, in the `androidApp` `androidTest` and `test` configurations, not packaged into the app:
     - `androidx.test:runner` and `androidx.test.ext:junit` (Apache-2.0): the instrumentation runner;
     - `org.jetbrains.compose.ui:ui-test` (already in the catalog) and `androidx.compose.ui:ui-test-manifest`, debug only (Apache-2.0): Compose UI tests on the emulator;
@@ -269,16 +269,24 @@ Decisions made in this plan:
 - Create: `buildSrc/src/main/kotlin/OcrModelLock.kt`, `buildSrc/src/test/kotlin/OcrModelLockTest.kt`
 - Modify: `androidApp/build.gradle.kts`, `gradle/libs.versions.toml`, `buildSrc/build.gradle.kts`
 
-- [ ] Before any change, build `:androidApp:assembleDebug` and `:androidApp:assembleRelease` on the current tree and record the APK sizes (the "before" numbers).
-- [ ] Write the fetch script. It downloads the two files from the pinned URLs and verifies SHA-256 and size against `ocr-models.lock`. It is a developer tool, run once; the files are then committed.
-- [ ] Add the `verifyOcrModels` task (it checks the checksums, offline), make `preBuild` depend on it, and add `androidResources { noCompress += "onnx" }`. The lock-file parser and the checksum check are plain Kotlin in `buildSrc/src/main/kotlin/OcrModelLock.kt`, used by the task.
-- [ ] Add the `onnxruntime-android` dependency.
-- [ ] ABIs: `defaultConfig.ndk.abiFilters` holds `arm64-v8a` and `armeabi-v7a`, and the `debug` build type adds `x86_64`.
-- [ ] Notices: the Apache-2.0 text and attribution for the PaddleOCR models (PaddlePaddle) and the RapidOCR ONNX conversion (RapidAI), and the MIT text for ONNX Runtime. Packaged as an APK asset.
-- [ ] Reference check: run `no_cls_check.py` in the existing image (`docker run --network none -v …:ro --entrypoint python my-cashback-fixtures-paddle …`). It runs the reference with `use_cls=False` on the three screenshots and diffs its lines against the committed `paddle` fixtures. Record the result for `docs/ocr.md`.
-- [ ] Add `verifyManifestPermissions`: it fails when the merged release manifest has any `<uses-permission>`, and is wired into `:androidApp:check`.
-- [ ] Lock-file parser test in `buildSrc/src/test/kotlin/OcrModelLockTest.kt` (a test in `androidApp/src/test` cannot see `buildSrc` classes): add `testImplementation(kotlin("test"))` and `tasks.test { useJUnitPlatform() }` to `buildSrc/build.gradle.kts`; cover a valid lock, a missing field, a bad checksum format, a size mismatch and a checksum mismatch on a temporary file.
-- [ ] Run the gates, `./gradlew -p buildSrc test` and `verifyOcrModels`. Confirm that the release APK contains only the two ABIs (`unzip -l`). They must pass before Task 9.
+- [x] Before any change, build `:androidApp:assembleDebug` and `:androidApp:assembleRelease` on the current tree and record the APK sizes (the "before" numbers).
+  - Before: debug 14,324,257 bytes, release (unsigned) 10,054,750 bytes. After this task: debug 116,319,975 bytes, release 77,347,842 bytes. The native libraries are stored uncompressed (AGP default for minSdk ≥ 23): `libonnxruntime.so` is 28,637,280 bytes for arm64-v8a, 20,388,560 for armeabi-v7a and 34,640,104 for x86_64 (debug only). The two models add 18,003,686 bytes, also stored.
+- [x] Write the fetch script. It downloads the two files from the pinned URLs and verifies SHA-256 and size against `ocr-models.lock`. It is a developer tool, run once; the files are then committed.
+- [x] Add the `verifyOcrModels` task (it checks the checksums, offline), make `preBuild` depend on it, and add `androidResources { noCompress += "onnx" }`. The lock-file parser and the checksum check are plain Kotlin in `buildSrc/src/main/kotlin/OcrModelLock.kt`, used by the task.
+  - The task also fails on an `.onnx` file in `assets/ocr/` that the lock does not list.
+- [x] Add the `onnxruntime-android` dependency.
+  - **Pinned to 1.28.0, not 1.32.0.** From 1.29.0 on, the Android AAR ships Microsoft 1DS telemetry. It contains the `ai.onnxruntime.TelemetryInitializer` ContentProvider, started at app launch. That provider creates an HTTP client that reads `android_id` and listens to network and battery state. The native library posts to `https://mobile.events.data.microsoft.com/OneCollector/1.0`, and the AAR adds the `INTERNET` and `ACCESS_NETWORK_STATE` permissions. This breaks the plan's "no networking, analytics or crash reporting" rule. 1.28.0 is the newest release without any of it: no telemetry classes, no provider, no permissions, and no endpoint in `libonnxruntime.so`. It runs both models (IR 10, opsets 11 and 14). Task 9's device test against the unchanged expected entries checks parity with the 1.32.0 reference. A future bump that brings telemetry back fails `verifyManifestPermissions`.
+- [x] ABIs: `defaultConfig.ndk.abiFilters` holds `arm64-v8a` and `armeabi-v7a`, and the `debug` build type adds `x86_64`.
+- [x] Notices: the Apache-2.0 text and attribution for the PaddleOCR models (PaddlePaddle) and the RapidOCR ONNX conversion (RapidAI), and the MIT text for ONNX Runtime. Packaged as an APK asset.
+  - The asset `licenses/third_party_notices.txt` also reproduces ONNX Runtime's own `ThirdPartyNotices.txt` (v1.28.0) for the components compiled into its binary. `THIRD_PARTY_NOTICES.md` holds the summary table.
+- [x] Reference check: run `no_cls_check.py` in the existing image (`docker run --network none -v …:ro --entrypoint python my-cashback-fixtures-paddle …`). It runs the reference with `use_cls=False` on the three screenshots and diffs its lines against the committed `paddle` fixtures. Record the result for `docs/ocr.md`.
+  - Result (rapidocr 3.10.1, onnxruntime 1.32.0): `use_cls=False` gives the same lines as the committed `paddle` fixtures on all three screenshots: rows-dark 5 lines, rows-selectable 18, tiles-2col 7. Every line has the same text and order, and the boxes and confidences are equal at 4 decimals (max deviation 0.000050, i.e. rounding). `use_cls=True` matches too. The models in the image have the lock's SHA-256s (det `090f04ab…`, rec `90f761b4…`). The script exits 1 when the `use_cls=False` run differs.
+- [x] Add `verifyManifestPermissions`: it fails when the merged release manifest has any `<uses-permission>`, and is wired into `:androidApp:check`.
+  - It also catches `uses-permission-sdk-23`/`-sdk-m`. The parsing lives in `buildSrc/src/main/kotlin/ManifestPermissions.kt`, tested in `ManifestPermissionsTest`.
+  - The merged manifest already requested `${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, added by androidx.core. The app manifest now removes it (`tools:node="remove"`). Its only user in the APK is `ContextCompat.registerReceiver` for Compose's `DOCK_EVENT` listener, a system broadcast that is delivered without it.
+- [x] Lock-file parser test in `buildSrc/src/test/kotlin/OcrModelLockTest.kt` (a test in `androidApp/src/test` cannot see `buildSrc` classes): add `testImplementation(kotlin("test"))` and `tasks.test { useJUnitPlatform() }` to `buildSrc/build.gradle.kts`; cover a valid lock, a missing field, a bad checksum format, a size mismatch and a checksum mismatch on a temporary file.
+- [x] Run the gates, `./gradlew -p buildSrc test` and `verifyOcrModels`. Confirm that the release APK contains only the two ABIs (`unzip -l`). They must pass before Task 9.
+  - All gates pass: `allTests`, assembleDebug/Release, lintDebug, testDebugUnitTest, `:androidApp:check`, the migration check, `-p buildSrc test` (12 tests), `verifyOcrModels`, `connected-api26.sh` (5/5 on API 26) and the iOS app build. The release `lib/` has only `arm64-v8a` and `armeabi-v7a`; debug adds `x86_64`.
 
 ### Task 9: Android ONNX recognition pipeline
 

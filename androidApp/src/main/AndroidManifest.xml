@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+        The app requests no permission (:androidApp:verifyManifestPermissions). androidx.core adds a
+        request for its own signature permission, which ContextCompat.registerReceiver attaches to
+        not-exported receivers before API 33. The only such receiver in the app is Compose's
+        DOCK_EVENT listener, and system broadcasts are delivered regardless, so the request is dropped.
+    -->
+    <uses-permission
+        android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        tools:node="remove" />
 
     <application
         android:name=".MyCashbackApplication"
