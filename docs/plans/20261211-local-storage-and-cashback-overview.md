@@ -274,13 +274,13 @@ An empty entry list clears that bank's month.
 
 - Modify: `core/src/commonMain/kotlin/ws/karmanov/mycashback/core/parser/CashbackEntry.kt`
 - Create: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/parser/PercentOrderingTest.kt`
-- [ ] Write these tests first:
+- [x] Write these tests first:
   - 10 > 9.5, 1.5 > 1.25, 0.5 < 1, 100 is the maximum, 1.125 < 1.13;
   - equal values compare as 0;
   - sorting a shuffled list gives the numeric order;
   - antisymmetry holds over a sample matrix.
-- [ ] Make `Percent` implement `Comparable<Percent>` with exact decimal comparison (no `Double`) and give it a KDoc.
-- [ ] Run `./gradlew :core:allTests`. It must pass before task 2.
+- [x] Make `Percent` implement `Comparable<Percent>` with exact decimal comparison (no `Double`) and give it a KDoc.
+- [x] Run `./gradlew :core:allTests`. It must pass before task 2.
 
 ### Task 2: Brightness ratio rule
 
