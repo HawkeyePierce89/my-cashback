@@ -213,12 +213,13 @@ The core is tested on the JVM and on an iOS simulator target against six real OC
 **Files:**
 - Create: `iosApp/iosApp.xcodeproj/**` (generated once with xcodegen, then committed; xcodegen is not needed to build), `iosApp/iosApp/iOSApp.swift`, `iosApp/iosApp/ContentView.swift`, `iosApp/iosApp/Info.plist`
 
-- [ ] SwiftUI app:
+- [x] SwiftUI app:
   - `ContentView` wraps `MainViewControllerKt.MainViewController()` through `UIViewControllerRepresentable`
   - bundle id `ws.karmanov.mycashback`, display name "My Cashback", deployment target iOS 16.0
-- [ ] add a run-script phase that calls `./gradlew :shared:embedAndSignAppleFrameworkForXcode`, falling back to the Android Studio JBR when `JAVA_HOME` is unset; set the framework search paths and link `Shared`
-- [ ] build from the command line: `xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build`; it must succeed
-- [ ] run `./gradlew :core:allTests`; it must still pass
+- [x] add a run-script phase that calls `./gradlew :shared:embedAndSignAppleFrameworkForXcode`, falling back to the Android Studio JBR when `JAVA_HOME` is unset; set the framework search paths and link `Shared`
+- [x] build from the command line: `xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build`; it must succeed
+  - result: succeeds, also with `JAVA_HOME` unset (the script falls back to the JBR). The target sets `ARCHS = arm64` because `:shared` has no `iosX64` target, and `ENABLE_USER_SCRIPT_SANDBOXING = NO` so the Gradle phase can write outside the sandbox. The xcodegen spec was used once and not kept
+- [x] run `./gradlew :core:allTests`; it must still pass
 
 ### Task 4: Import month logic
 
