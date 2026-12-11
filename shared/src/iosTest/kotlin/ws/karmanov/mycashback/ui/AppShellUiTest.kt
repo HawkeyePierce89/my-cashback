@@ -1,5 +1,6 @@
 package ws.karmanov.mycashback.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -9,6 +10,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -20,6 +25,7 @@ import ws.karmanov.mycashback.data.CategoryChoice
 import ws.karmanov.mycashback.data.StoreResult
 import ws.karmanov.mycashback.data.createCashbackStore
 import ws.karmanov.mycashback.ui.app.AppContainer
+import ws.karmanov.mycashback.ui.app.DAY_CHANGE_CHECK_MILLIS
 import ws.karmanov.mycashback.ui.testing.FakeClock
 import ws.karmanov.mycashback.ui.testing.inMemoryDriver
 import kotlin.test.Test
@@ -85,6 +91,67 @@ class AppShellUiTest {
         assertTrue(runBlocking { store.bankRules(bank.id, november).first() }.isEmpty(), "November's rules are deleted")
         onNodeWithText("Декабрь 2026").assertIsDisplayed()
     }
+
+    @Test
+    fun aReturnToTheForegroundInANewMonthCleansUpAndShowsTheNewMonth() = runComposeUiTest {
+        clock.date = LocalDate(2026, 11, 30)
+        saveRule("Альфа", november, november)
+        val owner = TestLifecycleOwner()
+        val container = container()
+        setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) { App(container) }
+        }
+        waitUntil(timeoutMillis = 10_000) { container.session.cleanedMonth.value == november }
+        onNodeWithText("Ноябрь 2026").assertIsDisplayed()
+
+        // In the background over midnight into December: nothing runs, not even after minutes.
+        runOnIdle { owner.registry.currentState = Lifecycle.State.CREATED }
+        clock.date = LocalDate(2026, 12, 1)
+        mainClock.advanceTimeBy(3 * DAY_CHANGE_CHECK_MILLIS)
+        waitForIdle()
+        assertEquals(november, container.session.currentMonth.value)
+        assertEquals(november, container.session.cleanedMonth.value)
+
+        // Back in the foreground: the date is refreshed and November is deleted.
+        runOnIdle { owner.registry.currentState = Lifecycle.State.RESUMED }
+        waitUntil(timeoutMillis = 10_000) { container.session.cleanedMonth.value == december }
+        assertEquals(december, container.session.currentMonth.value)
+        assertNovemberIsDeleted()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTextCount("Декабрь 2026") == 1 }
+        onNodeWithText("Декабрь 2026").assertIsDisplayed()
+    }
+
+    @Test
+    fun midnightIsNoticedWhileTheAppStaysInTheForeground() = runComposeUiTest {
+        clock.date = LocalDate(2026, 11, 30)
+        saveRule("Альфа", november, november)
+        val container = container()
+        setContent { App(container) }
+        waitUntil(timeoutMillis = 10_000) { container.session.cleanedMonth.value == november }
+        onNodeWithText("Ноябрь 2026").assertIsDisplayed()
+
+        clock.date = LocalDate(2026, 12, 1)
+        waitForIdle()
+        assertEquals(november, container.session.currentMonth.value, "nothing looks at the date before the minute is up")
+
+        mainClock.advanceTimeBy(DAY_CHANGE_CHECK_MILLIS)
+        waitUntil(timeoutMillis = 10_000) { container.session.cleanedMonth.value == december }
+        assertEquals(december, container.session.currentMonth.value)
+        assertNovemberIsDeleted()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTextCount("Декабрь 2026") == 1 }
+        onNodeWithText("Декабрь 2026").assertIsDisplayed()
+    }
+
+    private fun assertNovemberIsDeleted() {
+        val bank = runBlocking { store.banks().first().single() }
+        assertTrue(runBlocking { store.bankRules(bank.id, november).first() }.isEmpty(), "November's rules are deleted")
+    }
+}
+
+/** A lifecycle the test moves by hand, standing in for the app going to the background and back. */
+private class TestLifecycleOwner : LifecycleOwner {
+    val registry: LifecycleRegistry = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+    override val lifecycle: Lifecycle get() = registry
 }
 
 @OptIn(ExperimentalTestApi::class)

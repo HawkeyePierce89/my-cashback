@@ -31,6 +31,7 @@ import ws.karmanov.mycashback.ui.app.AppSession
 import ws.karmanov.mycashback.ui.common.UiMessage
 import ws.karmanov.mycashback.ui.editor.PercentError
 import ws.karmanov.mycashback.ui.overview.MonthChoice
+import ws.karmanov.mycashback.ui.testing.CountingDriver
 import ws.karmanov.mycashback.ui.testing.FailingDriver
 import ws.karmanov.mycashback.ui.testing.FakeClock
 import ws.karmanov.mycashback.ui.testing.HeldDispatcher
@@ -732,6 +733,74 @@ class ImportConfirmationHolderTest {
         assertEquals(listOf<ImportConfirmationEvent>(ImportConfirmationEvent.Saved(december)), f.events)
         assertTrue(store.rulesOf("Альфа", december).isNotEmpty())
         assertNull(f.pending[f.importId])
+    }
+
+    @Test
+    fun aSecondSaveWhileTheFirstWriteIsHeldWritesNothing() = runTest {
+        // A fast double tap on "save": the second tap arrives while the first save waits for the
+        // database. Exactly one write (the three checked rows) and one Saved.
+        val dispatcher = HeldDispatcher(StandardTestDispatcher(testScheduler))
+        val driver = CountingDriver(inMemoryDriver())
+        val store = testStore(openDriver = { driver }, dispatcher = dispatcher)
+        val f = confirmation(store)
+        f.holder.onBankChange("Альфа")
+        runCurrent()
+        driver.ruleInserts = 0
+
+        dispatcher.hold()
+        f.holder.save()
+        runCurrent()
+        assertTrue(f.state.saving)
+        f.holder.save()
+        f.holder.confirmReplace()
+        runCurrent()
+
+        dispatcher.release()
+        runCurrent()
+        f.holder.save()
+        runCurrent()
+
+        assertEquals(3, driver.ruleInserts)
+        assertEquals(listOf<ImportConfirmationEvent>(ImportConfirmationEvent.Saved(december)), f.events)
+        assertEquals(3, store.rulesOf("Альфа", december).size)
+    }
+
+    @Test
+    fun aSecondTapAfterTheReplaceConfirmationWritesNothing() = runTest {
+        // The replace question was answered with "replace", and "replace" or "save" is tapped again
+        // while that write is held: still one write and one Saved.
+        val dispatcher = HeldDispatcher(StandardTestDispatcher(testScheduler))
+        val driver = CountingDriver(inMemoryDriver())
+        val store = testStore(openDriver = { driver }, dispatcher = dispatcher)
+        store.saveRule("Альфа", december)
+        val f = confirmation(store)
+        f.holder.onBankChange("Альфа")
+        runCurrent()
+        f.holder.save()
+        runCurrent()
+        assertEquals(ReplaceConfirmation("Альфа", december, 1), f.state.replaceConfirmation)
+        driver.ruleInserts = 0
+
+        dispatcher.hold()
+        f.holder.confirmReplace()
+        runCurrent()
+        assertTrue(f.state.saving)
+        assertNull(f.state.replaceConfirmation)
+        f.holder.confirmReplace()
+        f.holder.save()
+        runCurrent()
+        assertNull(f.state.replaceConfirmation)
+
+        dispatcher.release()
+        runCurrent()
+        f.holder.confirmReplace()
+        f.holder.save()
+        runCurrent()
+
+        assertEquals(3, driver.ruleInserts)
+        assertEquals(listOf<ImportConfirmationEvent>(ImportConfirmationEvent.Saved(december)), f.events)
+        val names = store.rulesOf("Альфа", december).map { it.displayName }.toSet()
+        assertEquals(setOf(taxi.displayName, medicine.displayName, "Лунные прогулки"), names)
     }
 
     @Test

@@ -1,8 +1,13 @@
 package ws.karmanov.mycashback.ui
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -17,6 +22,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.navigationevent.DirectNavigationEventInput
+import androidx.navigationevent.NavigationEventDispatcher
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -273,6 +281,185 @@ class MainPathsUiTest {
         awaitGone(hasText("Проверьте категории"))
     }
 
+    // --- The back gesture (the path the iOS edge swipe takes) ---
+
+    @Test
+    fun aBackGestureOnADirtyEditorAsksAndOnACleanOneLeaves() = runComposeUiTest {
+        val back = BackGesture()
+        setContent {
+            back.capture()
+            App(AppContainer(store, clock, screenshotSource = null))
+        }
+        awaitNode(hasText("Пока нет ни одной категории кешбэка"))
+        back.attach(this)
+
+        onNodeWithTag(OverviewTags.ADD).performClick()
+        awaitNode(hasText("Новое правило"))
+        onNodeWithTag(EditorTags.BANK).performTextInput("Альфа")
+        back.complete(this)
+        awaitNode(hasText("Выйти без сохранения?"))
+        onNodeWithText("Остаться").performClick()
+        awaitGone(hasText("Выйти без сохранения?"))
+        onNodeWithTag(EditorTags.BANK).assert(hasText("Альфа"))
+
+        back.complete(this)
+        awaitNode(hasText("Выйти без сохранения?"))
+        onNodeWithText("Выйти").performClick()
+        awaitNode(hasText("Пока нет ни одной категории кешбэка"))
+        awaitGone(hasText("Новое правило"))
+
+        // A clean editor leaves at once.
+        onNodeWithTag(OverviewTags.ADD).performClick()
+        awaitNode(hasText("Новое правило"))
+        back.complete(this)
+        awaitNode(hasText("Пока нет ни одной категории кешбэка"))
+        awaitGone(hasText("Новое правило"))
+        assertEquals(0, count(hasText("Выйти без сохранения?")))
+    }
+
+    @Test
+    fun aBackGestureOnADirtyConfirmationAsksAndOnACleanOneLeaves() = runComposeUiTest {
+        val back = BackGesture()
+        val source = FakeScreenshotSource(ScreenshotResult.Pages(realPages("rows-selectable", "vision")))
+        setContent {
+            back.capture()
+            App(AppContainer(store, clock, screenshotSource = source))
+        }
+        openConfirmation()
+        back.attach(this)
+
+        onNodeWithTag(ImportTags.check(0)).performClick()
+        back.complete(this)
+        awaitNode(hasText("Выйти без сохранения?"))
+        onNodeWithText("Остаться").performClick()
+        awaitGone(hasText("Выйти без сохранения?"))
+        onNodeWithText("Проверьте категории").assertIsDisplayed()
+
+        back.complete(this)
+        awaitNode(hasText("Выйти без сохранения?"))
+        onNodeWithText("Выйти").performClick()
+        awaitNode(hasText("Пока нет ни одной категории кешбэка"))
+        awaitGone(hasText("Проверьте категории"))
+
+        // A clean confirmation leaves at once.
+        openConfirmation()
+        back.complete(this)
+        awaitNode(hasText("Пока нет ни одной категории кешбэка"))
+        awaitGone(hasText("Проверьте категории"))
+        assertEquals(0, count(hasText("Выйти без сохранения?")))
+        assertTrue(runBlocking { store.banks().first() }.isEmpty(), "nothing was saved")
+    }
+
+    // --- Fast double clicks ---
+
+    @Test
+    fun aFastDoubleClickOnTheAddButtonPushesOneEditor() = runComposeUiTest {
+        setContent { App(AppContainer(store, clock, screenshotSource = null)) }
+        awaitNode(hasText("Пока нет ни одной категории кешбэка"))
+
+        onNodeWithTag(OverviewTags.ADD).doubleTap()
+        awaitNode(hasText("Новое правило"))
+        onNodeWithContentDescription("Назад").performClick()
+
+        awaitGone(hasText("Новое правило"))
+        awaitNode(hasText("Пока нет ни одной категории кешбэка"))
+    }
+
+    @Test
+    fun aFastDoubleClickOnABankRowAndARuleRowPushesOneScreen() = runComposeUiTest {
+        saveRule("Альфа", "taxi", "5")
+        setContent { App(AppContainer(store, clock, screenshotSource = null)) }
+        awaitNode(hasContentDescription("Такси, Альфа, 5%"))
+
+        onNodeWithContentDescription("Такси, Альфа, 5%").doubleTap()
+        awaitNode(hasContentDescription("Удалить правило «Такси»"))
+        awaitSingle(hasText("Такси") and hasClickAction())
+
+        onNode(hasText("Такси") and hasClickAction()).doubleTap()
+        awaitNode(hasText("Правило"))
+        onNodeWithContentDescription("Назад").performClick()
+        awaitGone(hasText("Правило"))
+        awaitNode(hasContentDescription("Удалить правило «Такси»"))
+
+        onNodeWithContentDescription("Назад").performClick()
+        awaitGone(hasContentDescription("Удалить правило «Такси»"))
+        awaitNode(hasContentDescription("Такси, Альфа, 5%"))
+        waitUntil(timeoutMillis = 10_000) { count(hasContentDescription("Назад")) == 0 }
+    }
+
+    @Test
+    fun aFastDoubleClickOnABankInTheListPushesOneScreen() = runComposeUiTest {
+        saveRule("Альфа", "taxi", "5")
+        setContent { App(AppContainer(store, clock, screenshotSource = null)) }
+        awaitNode(hasContentDescription("Такси, Альфа, 5%"))
+
+        onNodeWithContentDescription("Банки").doubleTap()
+        awaitSingle(hasText("Альфа") and hasClickAction())
+        onNode(hasText("Альфа") and hasClickAction()).doubleTap()
+        awaitNode(hasContentDescription("Удалить правило «Такси»"))
+
+        onNodeWithContentDescription("Назад").performClick()
+        awaitGone(hasContentDescription("Удалить правило «Такси»"))
+        awaitSingle(hasText("Альфа") and hasClickAction())
+        waitUntil(timeoutMillis = 10_000) { count(hasContentDescription("Назад")) == 1 }
+        onNodeWithContentDescription("Назад").performClick()
+        awaitNode(hasContentDescription("Такси, Альфа, 5%"))
+        waitUntil(timeoutMillis = 10_000) { count(hasContentDescription("Назад")) == 0 }
+    }
+
+    // --- Bank names that a raw route would misread ---
+
+    @Test
+    fun theHintOpensAnEditorWithTheExactBankName() = runComposeUiTest {
+        saveRule("Альфа", "taxi", "5")
+        for (bank in oddBanks) saveJanuaryRule(bank)
+        setContent { App(AppContainer(store, clock, screenshotSource = null)) }
+
+        for (bank in oddBanks) {
+            awaitNode(hasContentDescription("Добавить категории для банка $bank"))
+            onNodeWithContentDescription("Добавить категории для банка $bank").performClick()
+            awaitNode(hasText("Новое правило"))
+            onNodeWithTag(EditorTags.BANK).assert(hasText(bank))
+            onNodeWithContentDescription("Назад").performClick()
+            awaitGone(hasText("Новое правило"))
+        }
+    }
+
+    @Test
+    fun theBankScreenAddOpensAnEditorWithTheExactBankName() = runComposeUiTest {
+        for (bank in oddBanks) saveJanuaryRule(bank)
+        setContent { App(AppContainer(store, clock, screenshotSource = null)) }
+        awaitNode(hasContentDescription("Добавить категории для банка null"))
+
+        for (bank in oddBanks) {
+            onNodeWithContentDescription("Банки").performClick()
+            awaitSingle(hasText(bank) and hasClickAction())
+            onNode(hasText(bank) and hasClickAction()).performClick()
+            awaitNode(hasContentDescription("Добавить правило"))
+            onNodeWithContentDescription("Добавить правило").performClick()
+            awaitNode(hasText("Новое правило"))
+            onNodeWithTag(EditorTags.BANK).assert(hasText(bank))
+
+            // Back to the overview: the editor, the bank screen and the banks list.
+            repeat(3) {
+                waitUntil(timeoutMillis = 10_000) { count(hasContentDescription("Назад")) == 1 }
+                onNodeWithContentDescription("Назад").performClick()
+                waitForIdle()
+            }
+            waitUntil(timeoutMillis = 10_000) { count(hasContentDescription("Назад")) == 0 }
+        }
+    }
+
+    private val oddBanks = listOf("null", "50%/#1?")
+
+    /** A rule of [bank] for January only, so the December overview lists the bank in the hint. */
+    private fun saveJanuaryRule(bank: String) = runBlocking {
+        val result = store.saveManualRule(
+            bank, YearMonth(2027, 1), december, CategoryChoice.Known("taxi"), Percent.parse("3")!!, upTo = false,
+        )
+        assertIs<StoreResult.Ok<*>>(result)
+    }
+
     /** From the empty overview: "add", then "from screenshots", up to the confirmation screen. */
     private fun ComposeUiTest.openConfirmation() {
         awaitNode(hasText("Пока нет ни одной категории кешбэка"))
@@ -284,6 +471,39 @@ class MainPathsUiTest {
     }
 }
 
+/**
+ * Dispatches back events through the host's [NavigationEventDispatcher], the path the iOS edge swipe
+ * and the Android system back take, instead of tapping the top-bar arrow.
+ */
+private class BackGesture {
+    private var dispatcher: NavigationEventDispatcher? = null
+    private val input = DirectNavigationEventInput()
+
+    /** Called in the test's content, above the app, to find the host's dispatcher. */
+    @Composable
+    fun capture() {
+        dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current) { "no dispatcher owner" }
+            .navigationEventDispatcher
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    fun attach(test: ComposeUiTest) = test.runOnIdle { checkNotNull(dispatcher).addInput(input) }
+
+    /** A completed back gesture. */
+    @OptIn(ExperimentalTestApi::class)
+    fun complete(test: ComposeUiTest) {
+        test.runOnIdle { input.backCompleted() }
+        test.waitForIdle()
+    }
+}
+
+/** Two taps in a row, delivered before the app can recompose in between. */
+private fun SemanticsNodeInteraction.doubleTap() = performTouchInput {
+    click()
+    advanceEventTime(50)
+    click()
+}
+
 @OptIn(ExperimentalTestApi::class)
 private fun ComposeUiTest.count(matcher: SemanticsMatcher): Int =
     onAllNodes(matcher).fetchSemanticsNodes().size
@@ -291,6 +511,10 @@ private fun ComposeUiTest.count(matcher: SemanticsMatcher): Int =
 @OptIn(ExperimentalTestApi::class)
 private fun ComposeUiTest.awaitNode(matcher: SemanticsMatcher) =
     waitUntil(timeoutMillis = 10_000) { count(matcher) > 0 }
+
+@OptIn(ExperimentalTestApi::class)
+private fun ComposeUiTest.awaitSingle(matcher: SemanticsMatcher) =
+    waitUntil(timeoutMillis = 10_000) { count(matcher) == 1 }
 
 @OptIn(ExperimentalTestApi::class)
 private fun ComposeUiTest.awaitGone(matcher: SemanticsMatcher) =

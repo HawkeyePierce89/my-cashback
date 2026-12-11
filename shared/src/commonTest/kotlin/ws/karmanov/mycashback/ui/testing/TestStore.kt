@@ -89,3 +89,25 @@ class FailingDriver(private val delegate: SqlDriver) : SqlDriver by delegate {
         return delegate.execute(identifier, sql, parameters, binders)
     }
 }
+
+/**
+ * A driver that forwards to [delegate] and counts the rule inserts, so a test can tell one write
+ * from two even when the second would leave the same rows behind.
+ */
+class CountingDriver(private val delegate: SqlDriver) : SqlDriver by delegate {
+    private val ruleInsert = Regex("""(?i)^\s*insert\s+into\s+cashback_rule\b""")
+
+    /** How many rows were inserted into the rule table; a test may reset it. */
+    var ruleInserts: Int = 0
+
+    override fun execute(
+        identifier: Int?,
+        sql: String,
+        parameters: Int,
+        binders: (app.cash.sqldelight.db.SqlPreparedStatement.() -> Unit)?,
+    ): app.cash.sqldelight.db.QueryResult<Long> {
+        val result = delegate.execute(identifier, sql, parameters, binders)
+        if (ruleInsert.containsMatchIn(sql)) ruleInserts++
+        return result
+    }
+}

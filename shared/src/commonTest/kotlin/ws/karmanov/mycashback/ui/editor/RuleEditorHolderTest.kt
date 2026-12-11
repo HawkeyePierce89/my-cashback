@@ -24,6 +24,7 @@ import ws.karmanov.mycashback.data.StoredRule
 import ws.karmanov.mycashback.ui.app.AppSession
 import ws.karmanov.mycashback.ui.common.UiMessage
 import ws.karmanov.mycashback.ui.overview.MonthChoice
+import ws.karmanov.mycashback.ui.testing.CountingDriver
 import ws.karmanov.mycashback.ui.testing.FailingDriver
 import ws.karmanov.mycashback.ui.testing.FakeClock
 import ws.karmanov.mycashback.ui.testing.HeldDispatcher
@@ -554,6 +555,35 @@ class RuleEditorHolderTest {
         dispatcher.release()
         runCurrent()
         assertFalse(f.state.saving)
+        assertEquals(listOf<RuleEditorEvent>(RuleEditorEvent.Saved), f.events)
+        assertEquals(listOf("taxi"), store.rulesOf("Альфа", december).map { it.categoryId })
+    }
+
+    @Test
+    fun aSecondSaveWhileTheFirstWriteIsHeldWritesNothing() = runTest {
+        // A fast double tap on "save": the second tap arrives while the first write waits for the
+        // database. Exactly one write and one Saved, also for a tap after the save finished.
+        val dispatcher = HeldDispatcher(StandardTestDispatcher(testScheduler))
+        val driver = CountingDriver(inMemoryDriver())
+        val store = testStore(openDriver = { driver }, dispatcher = dispatcher)
+        val f = editor(store)
+        fill(f)
+        driver.ruleInserts = 0
+
+        dispatcher.hold()
+        f.holder.save()
+        runCurrent()
+        assertTrue(f.state.saving)
+        f.holder.save()
+        runCurrent()
+        assertEquals(0, driver.ruleInserts)
+
+        dispatcher.release()
+        runCurrent()
+        f.holder.save()
+        runCurrent()
+
+        assertEquals(1, driver.ruleInserts)
         assertEquals(listOf<RuleEditorEvent>(RuleEditorEvent.Saved), f.events)
         assertEquals(listOf("taxi"), store.rulesOf("Альфа", december).map { it.categoryId })
     }

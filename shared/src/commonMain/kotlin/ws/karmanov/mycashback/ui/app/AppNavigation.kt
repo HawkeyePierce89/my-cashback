@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.withResumed
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
@@ -61,14 +63,18 @@ sealed interface Route {
     data class BankDetail(val bankId: Long, val month: String? = null) : Route
 
     /**
-     * The rule editor: edits rule [ruleId], or adds a rule when it is null, prefilled with [bankName]
-     * and [month] (ISO "2026-12") when they are set.
+     * The rule editor: edits rule [ruleId], or adds a rule when it is null, prefilled with the bank
+     * name in [bankText] ([RouteText]-encoded, "" for none) and [month] (ISO "2026-12") when they are set.
      */
     @Serializable
-    data class RuleEditor(val ruleId: Long? = null, val bankName: String? = null, val month: String? = null) : Route {
+    data class RuleEditor(val ruleId: Long? = null, val bankText: String = "", val month: String? = null) : Route {
+        /** The decoded bank name of the prefill; null when there is none. */
+        val bankName: String? get() = RouteText.decode(bankText)
+
         companion object {
             /** A new rule with [prefill]. */
-            fun new(prefill: AddPrefill): RuleEditor = RuleEditor(bankName = prefill.bankName, month = prefill.month?.toString())
+            fun new(prefill: AddPrefill): RuleEditor =
+                RuleEditor(bankText = RouteText.encode(prefill.bankName), month = prefill.month?.toString())
 
             /** An edit of rule [id]. */
             fun edit(id: RuleId): RuleEditor = RuleEditor(ruleId = id.value)
@@ -77,14 +83,18 @@ sealed interface Route {
 
     /**
      * The confirmation of the import kept in [ws.karmanov.mycashback.ui.importing.PendingImports] under
-     * [importId], prefilled with [bankName] and [month] (ISO "2026-12") when they are set.
+     * [importId], prefilled with the bank name in [bankText] ([RouteText]-encoded, "" for none) and
+     * [month] (ISO "2026-12") when they are set.
      */
     @Serializable
-    data class ImportConfirmation(val importId: Long, val bankName: String? = null, val month: String? = null) : Route {
+    data class ImportConfirmation(val importId: Long, val bankText: String = "", val month: String? = null) : Route {
+        /** The decoded bank name of the prefill; null when there is none. */
+        val bankName: String? get() = RouteText.decode(bankText)
+
         companion object {
             /** The confirmation of import [importId] with [prefill]. */
             fun of(importId: Long, prefill: AddPrefill): ImportConfirmation =
-                ImportConfirmation(importId, prefill.bankName, prefill.month?.toString())
+                ImportConfirmation(importId, RouteText.encode(prefill.bankName), prefill.month?.toString())
         }
     }
 }
@@ -96,36 +106,43 @@ sealed interface Route {
 @Composable
 fun AppNavigation(container: AppContainer, navController: NavHostController = rememberNavController()) {
     var rootMessage by remember { mutableStateOf<UiMessage?>(null) }
-    // The prefill of the import that recognised nothing, for "enter by hand"; null when no dialog.
-    var nothingRecognised by remember { mutableStateOf<AddPrefill?>(null) }
+    // The import that recognised nothing, for "enter by hand"; null when no dialog.
+    var nothingRecognised by remember { mutableStateOf<NothingRecognised?>(null) }
     val scope = rememberCoroutineScope()
     val importLauncher = remember(container) {
         container.screenshotSource?.let { ImportLauncher(it, container.pendingImports) }
     }
-    val onImportOutcome by rememberUpdatedState { outcome: ImportOutcome, prefill: AddPrefill ->
+    // [from] is the screen the user picked the screenshots on, or null for a delivered import, which
+    // is not a tap on any screen and opens over whatever is on top.
+    val onImportOutcome by rememberUpdatedState { outcome: ImportOutcome, prefill: AddPrefill, from: NavBackStackEntry? ->
         when (outcome) {
-            is ImportOutcome.Confirm -> navController.navigate(Route.ImportConfirmation.of(outcome.importId, prefill))
-            ImportOutcome.NothingRecognised -> nothingRecognised = prefill
+            is ImportOutcome.Confirm -> {
+                val route = Route.ImportConfirmation.of(outcome.importId, prefill)
+                if (from != null) navController.navigateFrom(from, route) else navController.navigate(route)
+            }
+            ImportOutcome.NothingRecognised -> nothingRecognised = NothingRecognised(prefill, from)
             ImportOutcome.Cancelled -> Unit
             is ImportOutcome.Failed -> rootMessage = outcome.message
         }
     }
 
     LaunchedEffect(container.session) { container.session.messages.collect { rootMessage = it } }
-    LaunchedEffect(importLauncher) { importLauncher?.delivered?.collect { onImportOutcome(it, AddPrefill()) } }
+    LaunchedEffect(importLauncher) { importLauncher?.delivered?.collect { onImportOutcome(it, AddPrefill(), null) } }
     MessageEffect(rootMessage) { rootMessage = null }
-    nothingRecognised?.let { prefill ->
+    nothingRecognised?.let { shown ->
         NothingRecognisedDialog(
             onEnterByHand = {
                 nothingRecognised = null
-                navController.navigate(Route.RuleEditor.new(prefill))
+                val route = Route.RuleEditor.new(shown.prefill)
+                val from = shown.from ?: navController.currentBackStackEntry
+                if (from != null) navController.navigateFrom(from, route)
             },
             onDismiss = { nothingRecognised = null },
         )
     }
 
     NavHost(navController = navController, startDestination = Route.Overview) {
-        composable<Route.Overview> {
+        composable<Route.Overview> { entry ->
             val holder = rememberHolder { scope ->
                 OverviewHolder(container.store, container.session, scope, hasScreenshotSource = importLauncher != null)
             }
@@ -138,11 +155,20 @@ fun AppNavigation(container: AppContainer, navController: NavHostController = re
             }
             OverviewScreen(
                 holder = holder,
-                onOpenBanks = { navController.navigate(Route.Banks) },
-                onOpenBank = { navController.navigate(Route.BankDetail(it.value, holder.state.value.month.toString())) },
-                onOpenEditor = { navController.navigate(Route.RuleEditor.new(it)) },
+                onOpenBanks = { navController.navigateFrom(entry, Route.Banks) },
+                onOpenBank = {
+                    navController.navigateFrom(entry, Route.BankDetail(it.value, holder.state.value.month.toString()))
+                },
+                onOpenEditor = { navController.navigateFrom(entry, Route.RuleEditor.new(it)) },
                 onImport = importLauncher?.let { launcher ->
-                    { prefill -> scope.launch { onImportOutcome(launcher.pick(), prefill) } }
+                    { prefill ->
+                        scope.launch {
+                            val outcome = launcher.pick()
+                            // The picker covers the app; its result can arrive before the overview is
+                            // resumed again, and navigateFrom would drop the navigation then.
+                            entry.lifecycle.withResumed { onImportOutcome(outcome, prefill, entry) }
+                        }
+                    }
                 },
             )
         }
@@ -151,7 +177,7 @@ fun AppNavigation(container: AppContainer, navController: NavHostController = re
             BanksScreen(
                 holder = holder,
                 onBack = { navController.popFrom(entry) },
-                onOpenBank = { navController.navigate(Route.BankDetail(it.value)) },
+                onOpenBank = { navController.navigateFrom(entry, Route.BankDetail(it.value)) },
             )
         }
         composable<Route.BankDetail> { entry ->
@@ -173,8 +199,8 @@ fun AppNavigation(container: AppContainer, navController: NavHostController = re
             BankDetailScreen(
                 holder = holder,
                 onBack = { navController.popFrom(entry) },
-                onEditRule = { navController.navigate(Route.RuleEditor.edit(it)) },
-                onAddRule = { prefill -> navController.navigate(Route.RuleEditor.new(prefill)) },
+                onEditRule = { navController.navigateFrom(entry, Route.RuleEditor.edit(it)) },
+                onAddRule = { prefill -> navController.navigateFrom(entry, Route.RuleEditor.new(prefill)) },
             )
         }
         composable<Route.RuleEditor> { entry ->
@@ -242,6 +268,21 @@ private fun <T : Any> OutcomeEffect(
             .filterNotNull()
             .collect { act(it) }
     }
+}
+
+/** An import that recognised nothing: its [prefill], and the screen it was picked on ([from]). */
+private data class NothingRecognised(val prefill: AddPrefill, val from: NavBackStackEntry?)
+
+/**
+ * Navigates to [route] only while [entry] is the top of the back stack and resumed, and does nothing
+ * otherwise. Every user-triggered forward navigation goes through it: a fast double tap navigates
+ * once (after the first, [entry] is no longer on top), and a tap during a screen transition (the
+ * entry is only started then) or on a screen being left does nothing.
+ */
+fun NavHostController.navigateFrom(entry: NavBackStackEntry, route: Route) {
+    if (currentBackStackEntry?.id != entry.id) return
+    if (entry.lifecycle.currentState != Lifecycle.State.RESUMED) return
+    navigate(route)
 }
 
 /**

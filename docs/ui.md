@@ -94,8 +94,12 @@ The routes are `@Serializable` types for navigation-compose (`ui/app/AppNavigati
 | `Overview` | The start screen. |
 | `Banks` | The banks list. |
 | `BankDetail(bankId, month?)` | The bank screen. The overview passes its shown month; the screen starts on it when it is the next month and the bank has rules in it, otherwise on the current month. |
-| `RuleEditor(ruleId?, bankName?, month?)` | The editor: an edit of `ruleId`, or a new rule prefilled with `bankName` and `month` (ISO "2026-12"). |
-| `ImportConfirmation(importId, bankName?, month?)` | The confirmation of the entries kept in `PendingImports` under `importId`, prefilled with `bankName` and `month` (ISO "2026-12"). |
+| `RuleEditor(ruleId?, bankText, month?)` | The editor: an edit of `ruleId`, or a new rule prefilled with the bank name and `month` (ISO "2026-12"). |
+| `ImportConfirmation(importId, bankText, month?)` | The confirmation of the entries kept in `PendingImports` under `importId`, prefilled with the bank name and `month` (ISO "2026-12"). |
+
+Routes carry no raw free text. The bank name of a prefill is kept in `bankText` as `RouteText.encode(name)`: lowercase hex of its UTF-8 bytes, "" for none. The routes decode it through their `bankName` accessor, so a bank named `null`, `%`, `/`, `#`, `?` or `50%/#1?` reaches the editor exactly.
+
+Every user-triggered forward navigation (bank rows, the add buttons, rule rows, hint chips, the banks icon and the import outcome) goes through `navigateFrom(entry, route)`. It navigates only while `entry` is the top of the back stack and `RESUMED`, so a fast double tap pushes one screen and a tap during a transition does nothing. A picked import waits until the overview is resumed again before it opens the confirmation. A delivered import is not a tap and opens over whatever is on top.
 
 ### Back handling
 

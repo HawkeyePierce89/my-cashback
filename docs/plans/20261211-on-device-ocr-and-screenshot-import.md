@@ -135,19 +135,19 @@ Decisions made in this plan:
 - Modify: `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/app/AppNavigation.kt`, the screens that navigate
 - Modify: `shared/src/iosTest/kotlin/ws/karmanov/mycashback/ui/{AppShellUiTest,MainPathsUiTest}.kt`, `shared/src/commonTest/.../ui/RouteTextTest.kt` (new), `RuleEditorHolderTest.kt`, `ImportConfirmationHolderTest.kt`
 
-- [ ] Item 5: add `NavHostController.navigateFrom(entry, route)`. It navigates only while `entry` is the current entry and its lifecycle is `RESUMED`. Use it for every forward navigation: bank rows, add buttons, rule rows, hint chips, the banks icon and the import outcome.
-- [ ] Item 9: routes no longer carry raw free text.
+- [x] Item 5: add `NavHostController.navigateFrom(entry, route)`. It navigates only while `entry` is the current entry and its lifecycle is `RESUMED`. Use it for every forward navigation: bank rows, add buttons, rule rows, hint chips, the banks icon and the import outcome.
+- [x] Item 9: routes no longer carry raw free text.
   - `RouteText.encode` and `decode` turn a string into lowercase hex of its UTF-8 bytes. An empty string means null.
   - `RuleEditor` and `ImportConfirmation` hold `bankName` encoded this way in a non-null `String` field, with a decoded accessor.
   - A bank named `null`, `%`, `/`, `#`, `?` or `50%/#1?` round-trips exactly.
-- [ ] Item 10 tests (iOS part):
+- [x] Item 10 tests (iOS part):
   - `MainPathsUiTest`: a back event dispatched through the host's `NavigationEventDispatcher` (the path the iOS edge swipe takes) on a dirty editor and on a dirty confirmation shows "Выйти без сохранения?", and on a clean one leaves;
   - a fast double click on a bank row, the add button and a rule row pushes one screen;
   - a hint chip and a bank screen "add" for banks named `null` and `50%/#1?` open an editor showing the exact name.
-- [ ] Holder tests for the save guard: build the store on a `HeldDispatcher`, call `save()`, then call `save()` again while the first write is held, and assert one write and one `Saved`. Do this for the editor and the confirmation, including after the replace confirmation.
-- [ ] `AppShellUiTest`: wrap `App` in a test `LifecycleOwner`, move it to `CREATED`, move the fake clock into the next month, move it back to `STARTED`, and assert that the past month's rules are deleted and the title shows the new month. Also test the midnight refresh at the shell level by advancing the main clock 60 s while it stays `STARTED`.
-- [ ] `RouteTextTest`: round-trips of the special strings, Cyrillic and emoji.
-- [ ] Run the gates. They must pass before Task 4.
+- [x] Holder tests for the save guard: build the store on a `HeldDispatcher`, call `save()`, then call `save()` again while the first write is held, and assert one write and one `Saved`. Do this for the editor and the confirmation, including after the replace confirmation.
+- [x] `AppShellUiTest`: wrap `App` in a test `LifecycleOwner`, move it to `CREATED`, move the fake clock into the next month, move it back to `STARTED`, and assert that the past month's rules are deleted and the title shows the new month. Also test the midnight refresh at the shell level by advancing the main clock 60 s while it stays `STARTED`.
+- [x] `RouteTextTest`: round-trips of the special strings, Cyrillic and emoji.
+- [x] Run the gates. They must pass before Task 4.
 
 ### Task 4: Android instrumented test harness and Android navigation tests (items 5, 9, 10 on Android)
 
