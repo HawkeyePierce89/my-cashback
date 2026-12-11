@@ -158,6 +158,53 @@ class CategoryDictionaryTest {
         assertNotEquals(idOf("Аптеки"), idOf("Медицина"))
     }
 
+    // --- stage 3 dictionary gaps ---
+
+    @Test
+    fun versionIsTwo() {
+        assertEquals(2, CategoryDictionary.VERSION)
+    }
+
+    @Test
+    fun shortGenericNamesJoinTheirCategories() {
+        assertEquals("sport_goods", idOf("Спорт"))
+        assertEquals("kids", idOf("Дети"))
+        assertEquals("medicine", idOf("Здоровье"))
+        assertEquals("public_transport", idOf("Транспорт"))
+    }
+
+    @Test
+    fun autoIsItsOwnCategory() {
+        assertEquals("auto", idOf("Авто"))
+        assertEquals("auto", idOf("Автомобиль"))
+        for (other in listOf("fuel", "car_services", "car_parts")) assertNotNull(CategoryDictionary.byId(other), other)
+        assertEquals(4, setOf(idOf("Авто"), idOf("АЗС"), idOf("Автоуслуги"), idOf("Автозапчасти")).size)
+        assertEquals("Авто", CategoryDictionary.byId("auto")?.displayName)
+    }
+
+    @Test
+    fun electronicsAndAppliancesIsItsOwnCategory() {
+        assertEquals("electronics_appliances", idOf("Электроника и бытовая техника"))
+        assertEquals("electronics", idOf("Электроника"))
+        assertEquals("home_appliances", idOf("Бытовая техника"))
+        assertEquals("Электроника и бытовая техника", CategoryDictionary.byId("electronics_appliances")?.displayName)
+    }
+
+    @Test
+    fun beautyGeneralIsSeparateFromBeautySalons() {
+        assertEquals("beauty_general", idOf("Красота"))
+        assertEquals("beauty", idOf("Салоны красоты"))
+        assertEquals("beauty", idOf("Парикмахерские"))
+        assertEquals("Красота", CategoryDictionary.byId("beauty_general")?.displayName)
+        assertFalse("Красота" in assertNotNull(CategoryDictionary.byId("beauty")).aliases)
+    }
+
+    @Test
+    fun combinedNamesAreNotAliases() {
+        assertFalse(CategoryDictionary.isAliasKey(categoryKey("Красота и здоровье")))
+        assertFalse(CategoryDictionary.isAliasKey(categoryKey("Аптеки и оптика")))
+    }
+
     @Test
     fun tutuHotelsIsNotListed() {
         assertFalse(CategoryDictionary.isAliasKey(categoryKey("Туту Отели")))

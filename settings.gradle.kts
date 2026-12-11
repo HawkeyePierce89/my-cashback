@@ -29,5 +29,6 @@ dependencyResolutionManagement {
 }
 
 include(":core")
+include(":data")
 include(":shared")
 include(":androidApp")

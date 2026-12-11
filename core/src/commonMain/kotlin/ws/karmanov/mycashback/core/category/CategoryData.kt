@@ -10,7 +10,9 @@ private fun category(id: String, displayName: String, vararg aliases: String) =
  *
  * Merges and separations follow how Russian banks name their categories: "Рестораны", "Кафе" and
  * "Кафе и рестораны" are one category, while fast food, pharmacies, car services, car parts,
- * hotels, air tickets, railway tickets and taxi stay separate.
+ * hotels, air tickets, railway tickets and taxi stay separate. Short generic names join the category
+ * they name ("Спорт", "Дети", "Здоровье", "Транспорт"), while the broad "Авто", "Красота" and
+ * "Электроника и бытовая техника" are categories of their own, apart from their narrower neighbours.
  */
 internal val CATEGORY_DATA: List<Category> = listOf(
     category(
@@ -25,7 +27,7 @@ internal val CATEGORY_DATA: List<Category> = listOf(
     category("pharmacies", "Аптеки", "Аптека"),
     category(
         "medicine", "Медицина",
-        "Медицинские услуги", "Медицинские клиники", "Здоровье и медицина", "Медицина и здоровье", "Медицинские центры", "Клиники",
+        "Медицинские услуги", "Медицинские клиники", "Здоровье и медицина", "Медицина и здоровье", "Медицинские центры", "Клиники", "Здоровье",
     ),
     category("dentistry", "Стоматология"),
     category("optics", "Оптика"),
@@ -34,7 +36,8 @@ internal val CATEGORY_DATA: List<Category> = listOf(
     category("accessories", "Аксессуары"),
     category("jewelry", "Ювелирные изделия", "Ювелирные украшения", "Ювелирные магазины"),
     category("cosmetics", "Косметика и парфюмерия", "Косметика", "Парфюмерия"),
-    category("beauty", "Салоны красоты", "Красота", "Парикмахерские"),
+    category("beauty", "Салоны красоты", "Парикмахерские"),
+    category("beauty_general", "Красота"),
     category(
         "telecom", "Связь, интернет и ТВ",
         "Связь", "Мобильная связь", "Сотовая связь", "Интернет и ТВ", "Связь и интернет", "Связь, интернет и телевидение",
@@ -42,6 +45,7 @@ internal val CATEGORY_DATA: List<Category> = listOf(
     ),
     category("utilities", "ЖКХ", "ЖКУ", "Коммунальные услуги", "Коммунальные платежи"),
     category("fuel", "АЗС", "Топливо", "Заправки", "Автозаправки", "Топливо и АЗС", "АЗС и топливо"),
+    category("auto", "Авто", "Автомобиль"),
     category("car_services", "Автоуслуги", "Автосервис", "Автосервисы"),
     category("car_parts", "Автозапчасти", "Запчасти", "Автозапчасти и автотовары"),
     category("car_wash", "Автомойки", "Автомойка"),
@@ -51,7 +55,7 @@ internal val CATEGORY_DATA: List<Category> = listOf(
     category("carsharing", "Каршеринг"),
     category("kicksharing", "Самокаты", "Кикшеринг", "Аренда самокатов", "Электросамокаты"),
     category("taxi", "Такси"),
-    category("public_transport", "Общественный транспорт", "Городской транспорт", "Метро"),
+    category("public_transport", "Общественный транспорт", "Городской транспорт", "Метро", "Транспорт"),
     category("air_tickets", "Авиабилеты", "Авиакомпании"),
     category("railway_tickets", "Ж/д билеты", "ЖД билеты", "Железнодорожные билеты", "ЖД", "Ж/д", "Ж/Д"),
     category("bus_tickets", "Автобусные билеты", "Междугородние автобусы"),
@@ -71,17 +75,18 @@ internal val CATEGORY_DATA: List<Category> = listOf(
     category("music", "Музыка"),
     category("games", "Игры", "Видеоигры", "Компьютерные игры"),
     category("digital_goods", "Цифровые товары"),
-    category("sport_goods", "Спорттовары", "Спортивные товары", "Товары для спорта"),
+    category("sport_goods", "Спорттовары", "Спортивные товары", "Товары для спорта", "Спорт"),
     category("fitness", "Фитнес", "Фитнес-клубы"),
     category("electronics", "Электроника", "Цифровая техника", "Электроника и техника"),
     category("home_appliances", "Бытовая техника"),
+    category("electronics_appliances", "Электроника и бытовая техника"),
     category("home_repair", "Дом и ремонт", "Строительство и ремонт", "Товары для ремонта", "Стройматериалы"),
     category("home_goods", "Товары для дома", "Всё для дома"),
     category("furniture", "Мебель"),
     category("garden", "Дача и сад", "Сад и огород", "Товары для сада"),
     category("pets", "Животные", "Зоотовары", "Товары для животных", "Зоомагазины"),
     category("veterinary", "Ветеринария", "Ветклиники", "Ветеринарные клиники"),
-    category("kids", "Детские товары", "Товары для детей", "Для детей"),
+    category("kids", "Детские товары", "Товары для детей", "Для детей", "Дети"),
     category("toys", "Игрушки"),
     category("flowers", "Цветы"),
     category("souvenirs", "Сувениры", "Подарки и сувениры", "Сувениры и подарки"),

@@ -8,6 +8,8 @@ CashbackImport.entries(pages: List<OcrPage>): List<ImportedEntry>
 
 Each `OcrPage` is one OCR pass over one screenshot, as defined in [Parser input](parser-input.md). Pass the pages in the order the user took the screenshots.
 
+After the user confirms the list, `CashbackStore.saveImport` saves it as the bank's rules for the import month. The store saves every entry it is given, so pass only the confirmed (selected) entries. See [Local storage](storage.md#saving-an-import).
+
 ## ImportedEntry
 
 ```kotlin
@@ -27,10 +29,10 @@ ImportedEntry(
 | Field | Meaning |
 |---|---|
 | `categoryId` | The id of the canonical category in `CategoryDictionary`, or `null` when the name matched none. |
-| `displayName` | The name to show: the dictionary display name for a known category, or for an unknown one the recognised name with its case noise repaired (see [Category dictionary](categories.md#unknown-and-display-repair)). |
+| `displayName` | The name to show: the dictionary display name for a known category, or for an unknown one the recognised name with Latin look-alikes inside Cyrillic words made Cyrillic and its case noise repaired (see [Category dictionary](categories.md#unknown-and-display-repair)). |
 | `recognizedName` | The name exactly as the parser read it from the screenshot: the OCR text after limits, conditions and percentages are removed and wrapped lines are joined. |
 | `key` | The `categoryKey` of `recognizedName`. |
-| `percent` | The cashback rate, an exact decimal in `(0, 100]` (`percent.value` is the canonical string, such as `"1.5"`). |
+| `percent` | The cashback rate, an exact decimal in `(0, 100]` (`percent.value` is the canonical string, such as `"1.5"`). `Percent` is `Comparable`: it compares exact decimal values without floating point, so `1.5 < 10` and `1.50 == 1.5`. |
 | `upTo` | Whether the rate was written as "до N%" (up to N%). |
 | `selected` | Whether the category is selected (shown normally) rather than dimmed, decided over every page of the import. |
 | `baseRate` | Whether this is the base rate for all other purchases: `categoryId == CategoryDictionary.BASE_RATE_ID`. An unknown entry is never the base rate. |

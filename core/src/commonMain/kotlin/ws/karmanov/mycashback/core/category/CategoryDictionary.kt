@@ -11,7 +11,7 @@ import ws.karmanov.mycashback.core.parser.categoryKey
 object CategoryDictionary {
 
     /** Version of the dictionary data. Bump it on any change to [categories] (ids, names or aliases). */
-    const val VERSION: Int = 1
+    const val VERSION: Int = 2
 
     /** Id of the base rate: the rate for all purchases outside the chosen categories. */
     const val BASE_RATE_ID: String = "base_rate"

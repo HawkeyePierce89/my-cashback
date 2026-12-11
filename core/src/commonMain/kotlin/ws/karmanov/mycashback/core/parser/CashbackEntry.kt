@@ -27,9 +27,33 @@ internal data class CashbackEntry(
  * The canonical form uses `.` as the separator, has no leading zeros in the integer part and no
  * trailing zeros in the fraction, and keeps every recognised decimal: "1,125" becomes "1.125" and
  * "1.50" becomes "1.5". Equality is exact on that string, so "1.50" equals "1.5".
+ *
+ * Percents are totally ordered by their exact decimal value; no floating point is involved (see
+ * [compareTo]).
  */
 @JvmInline
-value class Percent private constructor(val value: String) {
+value class Percent private constructor(val value: String) : Comparable<Percent> {
+
+    /**
+     * Compares the exact decimal values of the two canonical strings: first the integer parts by
+     * length and then lexicographically (canonical integer parts have no leading zeros), then the
+     * fractions after right-padding the shorter one with zeros. Returns 0 exactly when the percents
+     * are equal, because canonical strings are unique.
+     */
+    override fun compareTo(other: Percent): Int {
+        val (integer, fraction) = split()
+        val (otherInteger, otherFraction) = other.split()
+        if (integer.length != otherInteger.length) return integer.length.compareTo(otherInteger.length)
+        val byInteger = integer.compareTo(otherInteger)
+        if (byInteger != 0) return byInteger
+        val width = maxOf(fraction.length, otherFraction.length)
+        return fraction.padEnd(width, '0').compareTo(otherFraction.padEnd(width, '0'))
+    }
+
+    private fun split(): Pair<String, String> {
+        val dot = value.indexOf('.')
+        return if (dot < 0) value to "" else value.substring(0, dot) to value.substring(dot + 1)
+    }
 
     override fun toString(): String = value
 

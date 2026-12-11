@@ -1,5 +1,6 @@
 package ws.karmanov.mycashback.core.category
 
+import ws.karmanov.mycashback.core.parser.CategoryKeyTest
 import ws.karmanov.mycashback.core.parser.categoryKey
 import ws.karmanov.mycashback.core.parser.editDistance
 import kotlin.test.Test
@@ -58,6 +59,38 @@ class CategoryNormalizerTest {
         )
         for ((name, id) in separate) assertMatch(name, id, MatchKind.EXACT)
         assertEquals(separate.size, separate.map { it.second }.toSet().size)
+    }
+
+    @Test
+    fun stageThreeGapsMatchExactly() {
+        val gaps = listOf(
+            "Спорт" to "sport_goods",
+            "Дети" to "kids",
+            "Здоровье" to "medicine",
+            "Транспорт" to "public_transport",
+            "Авто" to "auto",
+            "Автомобиль" to "auto",
+            "Электроника и бытовая техника" to "electronics_appliances",
+            "Красота" to "beauty_general",
+            "Салоны красоты" to "beauty",
+            "Парикмахерские" to "beauty",
+        )
+        for ((name, id) in gaps) assertMatch(name, id, MatchKind.EXACT)
+    }
+
+    @Test
+    fun autoAndElectronicsStaySeparateFromNeighbours() {
+        val ids = listOf("Авто", "АЗС", "Автоуслуги", "Автозапчасти").map { CategoryNormalizer.normalize(it).category?.id }
+        assertEquals(listOf("auto", "fuel", "car_services", "car_parts"), ids)
+        val electronics = listOf("Электроника и бытовая техника", "Электроника", "Бытовая техника")
+            .map { CategoryNormalizer.normalize(it).category?.id }
+        assertEquals(listOf("electronics_appliances", "electronics", "home_appliances"), electronics)
+    }
+
+    @Test
+    fun combinedCategoriesStayUnknown() {
+        assertEquals("Красота и здоровье", assertUnknown("Красота и здоровье").displayName)
+        assertEquals("Аптеки и оптика", assertUnknown("Аптеки и оптика").displayName)
     }
 
     @Test
@@ -205,5 +238,61 @@ class CategoryNormalizerTest {
         assertEquals("Ж/Д сервис", CategoryNormalizer.repairDisplay("Ж/Д сЕрвис"))
         assertEquals("«Такси» 24", CategoryNormalizer.repairDisplay("«ТаКси» 24"))
         assertEquals("Абвгд еж", CategoryNormalizer.repairDisplay("АБВГД еЖ"))
+    }
+
+    // --- Latin look-alike folding ---
+
+    @Test
+    fun lookAlikeInKnownNameMatchesExactly() {
+        val normalized = CategoryNormalizer.normalize("Такcи")
+        assertEquals("taxi", normalized.category?.id)
+        assertEquals(MatchKind.EXACT, normalized.match)
+        assertEquals("такси", normalized.key)
+        assertEquals("Такcи", normalized.recognizedName)
+    }
+
+    @Test
+    fun displayRepairFoldsEveryLookAlikePreservingCase() {
+        for ((latin, cyrillic) in CategoryKeyTest.LOOK_ALIKE_PAIRS) {
+            assertEquals("ж${cyrillic}ж", CategoryNormalizer.repairDisplay("ж${latin}ж"), "lower $latin")
+            assertEquals(
+                "Ж${cyrillic.uppercaseChar()}Ж",
+                CategoryNormalizer.repairDisplay("Ж${latin.uppercaseChar()}Ж"),
+                "upper $latin",
+            )
+        }
+    }
+
+    @Test
+    fun unknownNameWithLookAlikeShowsCyrillicDisplay() {
+        assertEquals("Супер бар", assertUnknown("Сyпер бар").displayName)
+        assertEquals("СУПЕР бар", assertUnknown("CУПEР бар").displayName)
+    }
+
+    @Test
+    fun lookAlikeRepairRunsBeforeCaseNoiseRepair() {
+        assertEquals("Супер бар", assertUnknown("СyПер бар").displayName)
+    }
+
+    @Test
+    fun allLatinNamesKeepTheirDisplay() {
+        val dutyFree = CategoryNormalizer.normalize("Duty Free")
+        assertEquals("duty free", dutyFree.key)
+        assertEquals("Duty Free", dutyFree.displayName)
+        val tutu = assertUnknown("tutu")
+        assertEquals("tutu", tutu.key)
+        assertEquals("tutu", tutu.displayName)
+    }
+
+    @Test
+    fun mixedNameFoldsOnlyTheCyrillicWord() {
+        val normalized = assertUnknown("Кaфe tutu")
+        assertEquals("кафе tutu", normalized.key)
+        assertEquals("Кафе tutu", normalized.displayName)
+    }
+
+    @Test
+    fun digitAndLatinWordIsNotFoldedInDisplay() {
+        assertEquals("Кино 3x 5K", CategoryNormalizer.repairDisplay("Кинo 3x 5K"))
     }
 }

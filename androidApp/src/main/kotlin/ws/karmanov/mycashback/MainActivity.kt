@@ -8,6 +8,8 @@ import ws.karmanov.mycashback.ui.App
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { App() }
+        // The store belongs to the process, not to this Activity: a recreated Activity reuses it.
+        val store = (application as MyCashbackApplication).store
+        setContent { App(store) }
     }
 }
