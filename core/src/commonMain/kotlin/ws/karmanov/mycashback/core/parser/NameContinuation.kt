@@ -30,7 +30,9 @@ internal data class Continuation(val segments: List<Segment>, val regionOf: List
  *
  * Links are taken greedily by the smallest gap, then the smallest alignment offset, then segment order,
  * as long as each fragment has at most one fragment above and one below, a chain has at most
- * [MAX_CONTINUATION_LINES] lines and at most one percentage-bearing fragment.
+ * [MAX_CONTINUATION_LINES] lines and no two of its fragments own different percentages. A fragment owns
+ * a percentage when it is an Entry, or a name candidate on the same row as a bare percentage of its
+ * region; two such fragments are separate list rows set tightly, not one wrapped name.
  *
  * A chain becomes one segment: the extracted names top to bottom joined with one space, or with none
  * after a fragment that ends with a line-break hyphen (keeping the hyphen when only the hyphenated
@@ -69,13 +71,14 @@ internal object NameContinuation {
             }
         }.sortedWith(compareBy({ it.gap }, { it.offset }, { it.upper }, { it.lower }))
 
+        val owned = ownPercents(segments, regionOf)
         val next = IntArray(segments.size) { -1 }
         val previous = IntArray(segments.size) { -1 }
         for (link in links) {
             if (next[link.upper] >= 0 || previous[link.lower] >= 0) continue
             val chain = chainFrom(head(link.upper, previous), next) + chainFrom(link.lower, next)
             if (chain.size > MAX_CONTINUATION_LINES) continue
-            if (chain.count { segments[it].kind is SegmentKind.Entry } > 1) continue
+            if (holdsTwoPercents(chain, owned)) continue
             next[link.upper] = link.lower
             previous[link.lower] = link.upper
         }
@@ -91,6 +94,37 @@ internal object NameContinuation {
             mergedRegions += regionOf[i]
         }
         return Continuation(merged, mergedRegions)
+    }
+
+    /**
+     * For each fragment, the percentages that belong to its own row: an [SegmentKind.Entry] owns its own
+     * percentage (keyed by its own index); a [SegmentKind.NameCandidate] owns every bare percentage of its
+     * region on the same row ([LinePairing.sameRow]). Other segments own nothing.
+     */
+    private fun ownPercents(segments: List<Segment>, regionOf: List<Int>): List<Set<Int>> {
+        val percents = segments.indices.filter { segments[it].kind is SegmentKind.BarePercent && regionOf[it] >= 0 }
+        return segments.indices.map { i ->
+            when (segments[i].kind) {
+                is SegmentKind.Entry -> setOf(i)
+                is SegmentKind.NameCandidate -> percents.filterTo(mutableSetOf()) { p ->
+                    regionOf[p] == regionOf[i] && LinePairing.sameRow(segments[i].rect, segments[p].rect)
+                }
+                else -> emptySet()
+            }
+        }
+    }
+
+    /**
+     * Whether two fragments of [chain] own different percentages: each line is then a separate row with its
+     * own percentage ("Такси 5%" / "Аптеки 3%" set tightly), not one wrapped name, which carries at most one.
+     */
+    private fun holdsTwoPercents(chain: List<Int>, owned: List<Set<Int>>): Boolean {
+        for ((i, f) in chain.withIndex()) {
+            for (g in chain.drop(i + 1)) {
+                if (owned[f].any { a -> owned[g].any { b -> a != b } }) return true
+            }
+        }
+        return false
     }
 
     /** Whether [upper] and [lower] satisfy every pairwise continuation condition, as a [Link], or `null`. */

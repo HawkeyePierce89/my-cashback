@@ -35,6 +35,7 @@ class SyntheticFixturesTest {
         "wrap-caption-not-merged",
         "wrap-boundary-join",
         "wrap-boundary-split",
+        "wrap-tight-rows-not-merged",
     )
 
     @Test
