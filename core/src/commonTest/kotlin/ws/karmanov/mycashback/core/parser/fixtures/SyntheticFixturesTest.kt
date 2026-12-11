@@ -22,6 +22,10 @@ class SyntheticFixturesTest {
         "duplicates",
         "light-theme-selection",
         "dark-theme-single-group",
+        "generic-word-percent",
+        "limits-in-name",
+        "condition-in-name",
+        "two-letter-names",
     )
 
     @Test

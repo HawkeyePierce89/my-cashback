@@ -1,0 +1,15 @@
+{
+  "engine": "synthetic",
+  "description": "A list whose percentage lines carry a generic word (\"Кэшбэк 5%\", \"Бонусами на 3%\") at the right edge of the row. The generic words are not a name, so each percentage is bare and pairs with the name on the left of its row.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "Такси", "box": {"left": 0.04, "top": 0.05, "right": 0.23, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Кэшбэк 5%", "box": {"left": 0.72, "top": 0.051, "right": 0.95, "bottom": 0.064}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Аптеки", "box": {"left": 0.04, "top": 0.1, "right": 0.26, "bottom": 0.115}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Бонусами на 3%", "box": {"left": 0.64, "top": 0.101, "right": 0.95, "bottom": 0.114}, "confidence": 0.99, "brightness": 0.8}
+  ],
+  "entries": [
+    {"name": "Такси", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Аптеки", "percent": "3", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}

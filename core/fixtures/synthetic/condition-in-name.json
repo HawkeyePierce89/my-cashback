@@ -1,0 +1,13 @@
+{
+  "engine": "synthetic",
+  "description": "An entry line with a condition suffix (\"Такси 5% только по кредитной карте\"). The suffix is removed from the name.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "Такси 5% только по кредитной карте", "box": {"left": 0.04, "top": 0.05, "right": 0.8, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "3% Аптеки", "box": {"left": 0.04, "top": 0.1, "right": 0.32, "bottom": 0.115}, "confidence": 0.99, "brightness": 0.8}
+  ],
+  "entries": [
+    {"name": "Такси", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Аптеки", "percent": "3", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}

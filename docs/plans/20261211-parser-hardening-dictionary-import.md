@@ -177,29 +177,29 @@ All of this stage stays inside `:core`, which remains pure Kotlin. There are thr
 - Create: `core/fixtures/synthetic/generic-word-percent.json`, `limits-in-name.json`, `condition-in-name.json`, `two-letter-names.json`
 - Modify: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/parser/LineClassifierTest.kt`
 - Modify: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/parser/fixtures/SyntheticFixturesTest.kt` (case list)
-- [ ] `GENERIC_WORDS` constant, exactly the ticket's 15 words, matched by `categoryKey` word, never fuzzily. In `classify` with a percentage: when every key word of the name text is generic, the segment is a `BarePercent`.
-- [ ] Monetary-limit fragment, a named regex/matcher:
+- [x] `GENERIC_WORDS` constant, exactly the ticket's 15 words, matched by `categoryKey` word, never fuzzily. In `classify` with a percentage: when every key word of the name text is generic, the segment is a `BarePercent`.
+- [x] Monetary-limit fragment, a named regex/matcher:
   - keyword: `до` | `макс.` | `максимум` | `не более`;
   - amount: an integer with optional single grouping spaces (`\d{1,3}( \d{3})+|\d+`);
   - currency: `₽` | `руб.` | `руб` (not followed by a letter) | `р.`;
   - optional suffix: `в месяц` | `в мес.` | `/мес`.
   - It is removed anywhere in a name (Entry name and NameCandidate). A standalone line that is only such a fragment is `Noise`.
-- [ ] Condition suffix: from a whole-word `только по` or `кроме` to the end of a name, removed from Entry names and NameCandidates (a line starting with it is already noise). Strip limits and conditions after percentage removal, then re-apply the letter-count and generic-word checks: "5% до 3000 ₽" becomes a bare percentage.
-- [ ] Two-letter standalone text is a `NameCandidate` when its key is a dictionary alias (`CategoryDictionary.isAliasKey`), otherwise `Noise`. `MIN_CANDIDATE_LETTERS` stays 3 for everything else.
-- [ ] Unit tests for every limit form:
+- [x] Condition suffix: from a whole-word `только по` or `кроме` to the end of a name, removed from Entry names and NameCandidates (a line starting with it is already noise). Strip limits and conditions after percentage removal, then re-apply the letter-count and generic-word checks: "5% до 3000 ₽" becomes a bare percentage.
+- [x] Two-letter standalone text is a `NameCandidate` when its key is a dictionary alias (`CategoryDictionary.isAliasKey`), otherwise `Noise`. `MIN_CANDIDATE_LETTERS` stays 3 for everything else.
+- [x] Unit tests for every limit form:
   - "до 3000 ₽", "до 1 000 ₽ в месяц", "макс. 3000 руб", "не более 5 000 р. в мес.", "максимум 500 руб.", "до 3000 ₽/мес";
   - each as a suffix, in the middle and standalone.
-- [ ] Negative examples: "Товары до дома 5%" keeps its name; "Такси до 5%" is upTo; "до 3000" without currency stays in the name; "100 рублей" is not a limit.
-- [ ] Condition tests: "Такси 5% только по кредитной карте" → "Такси"; "Все покупки кроме АЗС 1%" → "Все покупки".
-- [ ] Generic-word tests: "Кэшбэк 5%", "Кешбэк 5%", "Cashback 5%", "Возврат 5%", "Бонусами на 5%" → bare; "Кэшбэк на такси 5%" stays an entry; a fuzzy near-miss "Кэшбак 5%" is not generic.
-- [ ] Two-letter tests: "ЖД", "ТВ", "Ж/Д" are candidates; "ЖК", "Ок" are noise.
-- [ ] Synthetic fixtures:
+- [x] Negative examples: "Товары до дома 5%" keeps its name; "Такси до 5%" is upTo; "до 3000" without currency stays in the name; "100 рублей" is not a limit.
+- [x] Condition tests: "Такси 5% только по кредитной карте" → "Такси"; "Все покупки кроме АЗС 1%" → "Все покупки".
+- [x] Generic-word tests: "Кэшбэк 5%", "Кешбэк 5%", "Cashback 5%", "Возврат 5%", "Бонусами на 5%" → bare; "Кэшбэк на такси 5%" stays an entry; a fuzzy near-miss "Кэшбак 5%" is not generic.
+- [x] Two-letter tests: "ЖД", "ТВ", "Ж/Д" are candidates; "ЖК", "Ок" are noise.
+- [x] Synthetic fixtures:
   - "Такси" + "Кэшбэк 5%" on one row → "Такси = 5";
   - "Такси 5% до 3000 ₽" → "Такси = 5", plus a standalone limit caption that is dropped;
   - "Такси 5% только по кредитной карте" → "Такси = 5";
   - "ЖД" + "3%" → "ЖД = 3".
-- [ ] Confirm all stage 1 fixtures and tests still pass unchanged.
-- [ ] Run `./gradlew :core:allTests :shared:allTests`. It must pass before task 4.
+- [x] Confirm all stage 1 fixtures and tests still pass unchanged.
+- [x] Run `./gradlew :core:allTests :shared:allTests`. It must pass before task 4.
 
 ### Task 4: Names wrapped onto two or three lines
 

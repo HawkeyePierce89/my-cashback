@@ -1,5 +1,7 @@
 package ws.karmanov.mycashback.core.parser
 
+import ws.karmanov.mycashback.core.category.CategoryDictionary
+
 /** An axis-aligned rectangle in pixels, top-left origin. The parser does all geometry in this space. */
 internal data class Rect(
     val left: Double,
@@ -74,7 +76,10 @@ internal sealed interface SegmentKind {
     /** A percentage with its own name on the same line ("5% Такси", "ЖД 3%"). */
     data class Entry(val name: String, val key: String, val percent: Percent, val upTo: Boolean) : SegmentKind
 
-    /** A percentage with no name next to it; geometry pairs it with a [NameCandidate]. */
+    /**
+     * A percentage with no name next to it (or only [GENERIC_WORDS], a monetary limit or a condition);
+     * geometry pairs it with a [NameCandidate].
+     */
     data class BarePercent(val percent: Percent, val upTo: Boolean) : SegmentKind
 
     /** Text with no percentage that may be a category name; geometry pairs it with a [BarePercent]. */
@@ -82,7 +87,8 @@ internal sealed interface SegmentKind {
 
     /**
      * Text that is never a category name: fewer than [MIN_CANDIDATE_LETTERS] letters (icon fragments,
-     * stray digits, punctuation), a badge or logo word, or a heading, button or caption from [NOISE_PHRASES].
+     * stray digits, punctuation) unless it is a two-letter dictionary alias, a badge or logo word, a
+     * heading, button or caption from [NOISE_PHRASES], or a line that is only a monetary limit.
      */
     data object Noise : SegmentKind
 }
@@ -92,6 +98,44 @@ internal const val MIN_ENTRY_LETTERS: Int = 2
 
 /** A standalone name candidate needs at least this many letters; shorter text is an icon fragment. */
 internal const val MIN_CANDIDATE_LETTERS: Int = 3
+
+/**
+ * A standalone text with at least this many (and fewer than [MIN_CANDIDATE_LETTERS]) letters is still a
+ * name candidate when its key is a dictionary alias ("ЖД", "ТВ"). Protects short real names from the
+ * icon-fragment rule while other two-letter fragments ("ЖК", "Ок") stay noise.
+ */
+internal const val MIN_ALIAS_CANDIDATE_LETTERS: Int = 2
+
+/**
+ * Generic words: a percentage whose remaining text consists only of these comparison-key words
+ * ("Кэшбэк 5%", "Бонусами на 5%") is a bare percentage, so it pairs with the real name by geometry
+ * instead of becoming the entry "Кэшбэк". Matched exactly by key word, never fuzzily, so that a real
+ * name that happens to resemble one of them is never lost.
+ */
+internal val GENERIC_WORDS: Set<String> = setOf(
+    "кэшбэк", "кешбэк", "кэшбек", "кешбек", "кэшбэка", "кешбэка", "cashback", "возврат",
+    "вернем", "бонусы", "бонусами", "баллы", "баллами", "рублями", "на",
+)
+
+/**
+ * A monetary limit, matched on lower-cased text: a keyword (`до`, `макс.`, `максимум`, `не более`), an
+ * integer with optional single-space groups of three digits, a currency marker (`₽`, `руб.`, `руб` not
+ * followed by a letter, `р.`) and an optional `в месяц`, `в мес.` or `/мес` suffix ("до 1 000 ₽ в месяц").
+ * Protects names from captions such as "Такси до 3000 ₽". The currency marker is required, so "до 3000"
+ * and "Товары до дома" stay in a name; the keyword must start a word, which [removeMonetaryLimits] checks.
+ */
+internal val MONETARY_LIMIT: Regex = Regex(
+    "(?:максимум|макс\\.|не\\s+более|до)\\s*(?:\\d{1,3}(?: \\d{3})+|\\d+)\\s*" +
+        "(?:₽|руб\\.|руб(?![a-zа-яё])|р\\.)" +
+        "(?:\\s*(?:в\\s+месяц|в\\s+мес\\.|/\\s*мес(?![a-zа-яё])))?",
+)
+
+/**
+ * Condition phrases, as lower-case whole words: from the first one to the end of a name is a condition
+ * ("Такси только по кредитной карте", "Все покупки кроме АЗС") and is removed from the name. A line that
+ * starts with one is a caption and already noise through [NOISE_PHRASES].
+ */
+internal val CONDITION_PHRASES: List<String> = listOf("только по", "кроме")
 
 /**
  * Badge words: a Latin-only word within this edit distance of one of these is noise. Latin letters
@@ -112,15 +156,67 @@ internal val NOISE_PHRASES: List<String> = listOf(
     "категории",
     "условия",
     "подробнее",
-    "только по",
-    "кроме",
-)
+) + CONDITION_PHRASES
 
 /**
  * Separators dropped next to a removed percentage and at the edges of a name: dash, en dash, em dash,
  * colon, bullet, middle dot and whitespace. Other punctuation stays in the display name.
  */
 private fun Char.isNameSeparator(): Boolean = this in "-–—:•·" || isWhitespace()
+
+/** Punctuation also dropped at the edges of a name from which a limit or condition was removed. */
+private fun Char.isQualifierEdge(): Boolean = isNameSeparator() || this in ",;"
+
+/** [text] with every character lower-cased one for one, so indices match the original. */
+private fun lowerCharwise(text: String): String = buildString(text.length) { for (char in text) append(char.lowercaseChar()) }
+
+/** Whether the character before [index] in [text] does not continue a word. */
+private fun startsWord(text: String, index: Int): Boolean = index == 0 || !text[index - 1].isLetterOrDigit()
+
+/** Removes every [MONETARY_LIMIT] fragment that starts a word from [text], collapsing whitespace. */
+internal fun removeMonetaryLimits(text: String): String {
+    val lower = lowerCharwise(text)
+    val ranges = MONETARY_LIMIT.findAll(lower).map { it.range }.filter { startsWord(lower, it.first) }.toList()
+    if (ranges.isEmpty()) return text
+    val result = StringBuilder(text.length)
+    var from = 0
+    for (range in ranges) {
+        result.append(text, from, range.first).append(' ')
+        from = range.last + 1
+    }
+    result.append(text, from, text.length)
+    return normalizeWhitespace(result.toString())
+}
+
+/** Cuts [text] at the first whole-word [CONDITION_PHRASES] occurrence, if any. */
+internal fun removeCondition(text: String): String {
+    val lower = lowerCharwise(normalizeWhitespace(text))
+    val cut = CONDITION_PHRASES.mapNotNull { phrase ->
+        var index = lower.indexOf(phrase)
+        while (index >= 0) {
+            val end = index + phrase.length
+            if (startsWord(lower, index) && (end == lower.length || !lower[end].isLetterOrDigit())) break
+            index = lower.indexOf(phrase, index + 1)
+        }
+        index.takeIf { it >= 0 }
+    }.minOrNull() ?: return text
+    return normalizeWhitespace(text).substring(0, cut)
+}
+
+/**
+ * Removes monetary limits and a condition suffix from a name and trims its edges. Edge commas and
+ * semicolons are dropped too, but only when something was removed.
+ */
+private fun stripQualifiers(name: String): String {
+    val stripped = removeCondition(removeMonetaryLimits(name))
+    return if (stripped == name) name.trim { it.isNameSeparator() } else stripped.trim { it.isQualifierEdge() }
+}
+
+/** Whether every word of [key] is one of the [GENERIC_WORDS]; `false` for an empty key. */
+private fun isGenericOnly(key: String): Boolean {
+    val words = key.split(' ').filter { it.isNotEmpty() }
+    return words.isNotEmpty() && words.all { it in GENERIC_WORDS }
+}
 
 /**
  * Splits sanitised lines into segments and classifies them (parser steps 4 and 5).
@@ -133,8 +229,11 @@ private fun Char.isNameSeparator(): Boolean = this in "-–—:•·" || isWhite
  * proportional to its character offsets, and it inherits the line's confidence and brightness.
  *
  * Classification:
- * - a percentage with at least [MIN_ENTRY_LETTERS] letters besides it is an [SegmentKind.Entry];
- * - a percentage without a name is a [SegmentKind.BarePercent];
+ * - monetary limits ([MONETARY_LIMIT]) and a condition suffix ([CONDITION_PHRASES]) are removed from the
+ *   name text first (after the percentage, for a segment with one);
+ * - a percentage with at least [MIN_ENTRY_LETTERS] letters besides it, not all of them in
+ *   [GENERIC_WORDS], is an [SegmentKind.Entry];
+ * - any other percentage is a [SegmentKind.BarePercent];
  * - any other text is a [SegmentKind.NameCandidate] unless it is [SegmentKind.Noise].
  */
 internal object LineClassifier {
@@ -175,19 +274,27 @@ internal object LineClassifier {
         if (match != null) {
             val before = text.substring(0, match.start).trimEnd { it.isNameSeparator() }
             val after = text.substring(match.end).trimStart { it.isNameSeparator() }
-            val name = stripPercentages(normalizeWhitespace("$before $after")).trim { it.isNameSeparator() }
-            return if (name.count { it.isLetter() } >= MIN_ENTRY_LETTERS) {
-                SegmentKind.Entry(name, categoryKey(name), match.percent, match.upTo)
+            val name = stripQualifiers(stripPercentages(normalizeWhitespace("$before $after")).trim { it.isNameSeparator() })
+            val key = categoryKey(name)
+            return if (name.count { it.isLetter() } >= MIN_ENTRY_LETTERS && !isGenericOnly(key)) {
+                SegmentKind.Entry(name, key, match.percent, match.upTo)
             } else {
                 SegmentKind.BarePercent(match.percent, match.upTo)
             }
         }
-        if (text.count { it.isLetter() } < MIN_CANDIDATE_LETTERS) return SegmentKind.Noise
-        val key = categoryKey(text)
-        if (isBadge(key)) return SegmentKind.Noise
-        if (NOISE_PHRASES.any { key == it || key.startsWith("$it ") }) return SegmentKind.Noise
-        return SegmentKind.NameCandidate(text.trim { it.isNameSeparator() }, key)
+        if (text.count { it.isLetter() } < MIN_ALIAS_CANDIDATE_LETTERS) return SegmentKind.Noise
+        if (isNoisePhrase(categoryKey(text))) return SegmentKind.Noise
+        val name = stripQualifiers(text)
+        val key = categoryKey(name)
+        val letters = name.count { it.isLetter() }
+        if (letters < MIN_CANDIDATE_LETTERS && !(letters >= MIN_ALIAS_CANDIDATE_LETTERS && CategoryDictionary.isAliasKey(key))) {
+            return SegmentKind.Noise
+        }
+        if (isBadge(key) || isNoisePhrase(key)) return SegmentKind.Noise
+        return SegmentKind.NameCandidate(name, key)
     }
+
+    private fun isNoisePhrase(key: String): Boolean = NOISE_PHRASES.any { key == it || key.startsWith("$it ") }
 
     /** Whether every word of [key] is a Latin-only badge or logo word. */
     private fun isBadge(key: String): Boolean {
