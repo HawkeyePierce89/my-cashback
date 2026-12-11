@@ -255,6 +255,26 @@ class StoreReadsTest {
     }
 
     @Test
+    fun ruleCountCountsTheBanksRulesForTheMonth() = runTest {
+        val store = testStore()
+        assertEquals(0, store.ruleCount("Альфа", CURRENT))
+        store.saveImport("Альфа", CURRENT, CURRENT, listOf(entry("Такси", "5"), entry("Аптеки", "3"))).ok()
+        store.saveImport("Альфа", next, CURRENT, listOf(entry("Кафе", "7"))).ok()
+        store.saveImport("Тинькофф", CURRENT, CURRENT, listOf(entry("Кафе", "7"))).ok()
+        val alfa = store.bankNamed("Альфа")
+        // A plain count: an unreadable stored percent counts too.
+        store.insertRawRule(alfa.id, CURRENT, "key:сломанная", null, "Сломанная", "abc")
+
+        assertEquals(3, store.ruleCount("Альфа", CURRENT))
+        // The name is folded as bankHasRules folds it.
+        assertEquals(3, store.ruleCount("  АЛЬФА ", CURRENT))
+        assertEquals(1, store.ruleCount("альфа", next))
+        assertEquals(0, store.ruleCount("Сбер", CURRENT))
+        assertEquals(0, store.ruleCount("   ", CURRENT))
+        assertEquals(0, store.ruleCount("Тинькофф", next))
+    }
+
+    @Test
     fun theCommonFactoryBuildsAWorkingStore() = runTest {
         val store = createCashbackStore(::inMemoryDriver, StandardTestDispatcher(testScheduler))
         val id = store.saveManualRule("Альфа", CURRENT, CURRENT, CategoryChoice.Known("taxi"), pct("5"), false).ok()

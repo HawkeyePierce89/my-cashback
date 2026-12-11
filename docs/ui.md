@@ -53,7 +53,7 @@ The start screen. It has no back arrow.
 - **"Ставка «до»":** the "up to" switch.
 - **Replacement notice:** when another rule already occupies the bank, month and category (`store.ruleAt`), the editor warns that saving replaces it, naming it and its percent.
 - **"Это правило уже удалено.":** shown when the edited rule is gone, with "Сохранить как новое". That action switches the editor to new-rule mode and keeps the input. See [Drafts across a month change](#drafts-across-a-month-change).
-- **Saving:** the button is enabled when the bank is not blank, a month is selected, a category is chosen and the percent is valid. A new rule goes through `saveManualRule`, and an edit through `replaceRule`. Success closes the editor. Other errors appear in the snackbar.
+- **Saving:** the button is enabled except while a save runs. A save needs a non-blank bank, a selected month, a category and a valid percent. A tap while something is missing saves nothing and sets `showErrors`, which reveals every blocker inline: "Введите название банка.", "Выберите месяц." (an expired month keeps its own message), "Выберите категорию." under the category button, and the percent error. A new rule goes through `saveManualRule`, and an edit through `replaceRule`. Success closes the editor. Other errors appear in the snackbar.
 
 ### Import confirmation
 
@@ -66,17 +66,22 @@ This screen is reached only through a `ScreenshotSource`, so neither app shows i
 
 The screen ("Проверьте категории") has:
 
-- **Bank and month fields**, the same as the editor's, with the same month default. When the bank already has rules for the selected month, a warning says that saving replaces them.
+- **Bank and month fields**, the same as the editor's, with the same month default.
 - **One row per recognised entry**, checked when the entry was `selected`. Each row has:
   - the category, through the same picker;
   - the line "Распознано: …" when the OCR name differs from the category shown;
   - the percent and the "up to" switch;
   - a remove button;
   - a "Проверьте" marker for a tolerant match;
-  - a "Новая" marker for a category the dictionary does not know.
+  - a "Новая" marker for a category the dictionary does not know;
+  - "Повтор: сохранится {percent} из другой строки" on a checked row that the save drops because another checked row has the same category identity (`CategoryCatalog.resolve`, as the store computes it). The row kept follows the `saveImport` rule: the higher percent, the first row on a tie. The markers come from `importDuplicates` over the checked rows, so unchecked rows are ignored, and they update as rows are checked, edited or removed. Duplicates are marked, not blocked.
 - **"Добавить строку"**, which adds an empty, checked row.
 
-Saving is enabled when the bank is not blank, a month is selected, at least one row is checked, and every checked row has a category and a valid percent. Unchecked rows are not validated. Saving maps each checked row to a `ConfirmedEntry` and calls `saveImport` with those rows only (see [Saving an import](storage.md#saving-an-import)). A recognised entry starts as `ImportedEntry.toConfirmedEntry()`: `Known(categoryId)` for a known category, `FreeText(displayName)` otherwise, with the OCR name as `recognizedName`. A row the user edited stores the edited category. On success the pending import is dropped, and the app pops to the overview, which shows the saved month. The pop stops at a rule editor or another confirmation under it, so a draft that a delivered import opened over is never dropped without its leave confirmation.
+The save button is enabled except while a save runs. A save needs a non-blank bank, a selected month, at least one checked row, and a category and a valid percent on every checked row; unchecked rows are not validated. A tap while something is missing saves nothing and sets `showErrors`, which reveals every blocker inline: "Введите название банка." under the bank, "Выберите месяц." under the month (an expired month keeps its own message), "Отметьте хотя бы одну строку", "Выберите категорию." under a checked row's category button, and the percent error.
+
+A valid save first counts the bank's rules for the month with `ruleCount`, at save time. When there are any, nothing is written yet: a dialog asks "Заменить {N} категорий банка «{bank}» на {month}?" (plural forms through `pluralStringResource`). "Заменить" (`confirmReplace()`) saves; "Отмена" (`cancelReplace()`) writes nothing and keeps the input. If the bank or the month changed while the dialog was open, confirming asks again for the new pair.
+
+Saving maps each checked row to a `ConfirmedEntry` and calls `saveImport` with those rows only (see [Saving an import](storage.md#saving-an-import)). A recognised entry starts as `ImportedEntry.toConfirmedEntry()`: `Known(categoryId)` for a known category, `FreeText(displayName)` otherwise, with the OCR name as `recognizedName`. A row the user edited stores the edited category. On success the pending import is dropped, and the app pops to the overview, which shows the saved month. The pop stops at a rule editor or another confirmation under it, so a draft that a delivered import opened over is never dropped without its leave confirmation.
 
 If the process was restarted, the pending entries are gone. The screen then says the recognised data is no longer available, and saving is blocked.
 
@@ -170,7 +175,7 @@ The editor and the confirmation observe `session.currentMonth`. When it changes 
 - **The selected month has expired:**
   - the selection is cleared and `monthExpired` is set. The screen says "Выбранный месяц уже прошёл. Выберите месяц заново.";
   - the rest of the input is kept;
-  - saving is disabled until the user picks the current or the next month explicitly;
+  - saving is blocked until the user picks the current or the next month explicitly;
   - the default is not re-applied.
 - **The edited rule was deleted by the cleanup:** the editor re-checks its rule through `store.rule(id)`, but only once the cleanup for the new month has completed, that is when `cleanedMonth` equals the new `currentMonth`. A month change alone never triggers the re-check, so it cannot run before `deletePastMonths` and wrongly find the rule still there.
   - When the re-check finds the rule gone, the editor sets `originalGone` and offers "Сохранить как новое" without any save attempt. A save that returns `RuleNotFound` does the same.

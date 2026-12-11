@@ -256,12 +256,19 @@ class CashbackStore internal constructor(
      * Whether the bank named [bankName] (compared by match key) has any rule for [month]. An empty or
      * unknown name gives false.
      */
-    suspend fun bankHasRules(bankName: String, month: YearMonth): Boolean {
+    suspend fun bankHasRules(bankName: String, month: YearMonth): Boolean = ruleCount(bankName, month) > 0
+
+    /**
+     * How many rules the bank named [bankName] (compared by match key, as in [bankHasRules]) has for
+     * [month]; what a [saveImport] for that bank and month would replace. An empty or unknown name
+     * gives 0. A plain count: a rule with an unreadable stored percent is counted too.
+     */
+    suspend fun ruleCount(bankName: String, month: YearMonth): Int {
         val name = bankDisplayName(bankName)
-        if (name.isEmpty()) return false
+        if (name.isEmpty()) return 0
         return withDatabase {
-            val bank = db.bankQueries.selectByMatchKey(bankMatchKey(name)).executeAsOneOrNull() ?: return@withDatabase false
-            db.cashbackRuleQueries.countForBankMonth(bank.id, month.toMonthCode()).executeAsOne() > 0
+            val bank = db.bankQueries.selectByMatchKey(bankMatchKey(name)).executeAsOneOrNull() ?: return@withDatabase 0
+            db.cashbackRuleQueries.countForBankMonth(bank.id, month.toMonthCode()).executeAsOne().toInt()
         }
     }
 

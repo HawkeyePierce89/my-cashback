@@ -344,6 +344,50 @@ class RuleEditorHolderTest {
     }
 
     @Test
+    fun everySaveBlockerIsRevealedOnATap() = runTest {
+        val f = editor(testStore())
+        // Nothing is shown before a tap.
+        assertFalse(f.state.canSave)
+        assertFalse(f.state.showErrors)
+        assertFalse(f.state.bankError)
+        assertFalse(f.state.categoryError)
+        assertNull(f.state.percent.shownError)
+
+        // The tap saves nothing, reveals every blocker, and the button (enabled while not saving)
+        // stays enabled.
+        f.holder.save()
+        runCurrent()
+        assertFalse(f.state.saving)
+        assertTrue(f.state.showErrors)
+        assertTrue(f.state.bankError)
+        assertTrue(f.state.categoryError)
+        assertEquals(PercentError.EMPTY, f.state.percent.shownError)
+        assertFalse(f.state.monthError)
+        assertEquals(emptyList(), f.events)
+
+        // Each error goes away as its blocker is fixed; the others stay.
+        f.holder.onBankChange("Альфа")
+        runCurrent()
+        assertFalse(f.state.bankError)
+        assertTrue(f.state.categoryError)
+        f.holder.pickCategory(taxi)
+        runCurrent()
+        assertFalse(f.state.categoryError)
+        f.holder.onPercentChange("150")
+        runCurrent()
+        assertEquals(PercentError.OUT_OF_RANGE, f.state.percent.shownError)
+        f.holder.save()
+        runCurrent()
+        assertEquals(emptyList(), f.events)
+
+        f.holder.onPercentChange("5")
+        runCurrent()
+        f.holder.save()
+        runCurrent()
+        assertEquals(listOf<RuleEditorEvent>(RuleEditorEvent.Saved), f.events)
+    }
+
+    @Test
     fun saveRevealsTheErrorOfAnUntouchedPercentField() = runTest {
         val f = editor(testStore())
         f.holder.onBankChange("Альфа")
@@ -598,6 +642,9 @@ class RuleEditorHolderTest {
         f.holder.save()
         runCurrent()
         assertEquals(emptyList(), f.events)
+        // The expired month keeps its own message rather than "pick a month".
+        assertTrue(f.state.showErrors)
+        assertFalse(f.state.monthError)
 
         f.holder.pickMonth(MonthChoice.CURRENT)
         runCurrent()

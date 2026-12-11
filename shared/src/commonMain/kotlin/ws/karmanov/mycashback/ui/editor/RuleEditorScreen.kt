@@ -95,9 +95,16 @@ private fun EditorFields(
         }
         // While a save runs the inputs are locked: the save writes the values taken when it started.
         val editable = !state.saving
-        BankInput(state.bank, holder::onBankChange, holder::pickBank, Modifier.fillMaxWidth(), enabled = editable)
-        MonthInput(state.month, holder::pickMonth, enabled = editable)
-        CategoryInput(state.category, onClick = onOpenPicker, enabled = editable)
+        BankInput(
+            state.bank,
+            holder::onBankChange,
+            holder::pickBank,
+            Modifier.fillMaxWidth(),
+            enabled = editable,
+            error = state.bankError,
+        )
+        MonthInput(state.month, holder::pickMonth, enabled = editable, error = state.monthError)
+        CategoryInput(state.category, onClick = onOpenPicker, enabled = editable, error = state.categoryError)
         PercentInput(state.percent, holder::onPercentChange, Modifier.fillMaxWidth(), enabled = editable)
         UpToSwitch(state.upTo, holder::setUpTo, Modifier.fillMaxWidth(), enabled = editable)
         state.replaces?.let { other ->
@@ -106,9 +113,10 @@ private fun EditorFields(
                 error = false,
             )
         }
+        // Enabled except while saving: a tap on a form that cannot be saved reveals every blocker.
         Button(
             onClick = holder::save,
-            enabled = state.canSave,
+            enabled = !state.saving,
             modifier = Modifier.fillMaxWidth().testTag(EditorTags.SAVE),
         ) { Text(stringResource(Res.string.action_save)) }
     }

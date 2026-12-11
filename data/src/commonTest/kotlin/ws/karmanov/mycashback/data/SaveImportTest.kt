@@ -99,6 +99,31 @@ class SaveImportTest {
     }
 
     @Test
+    fun importDuplicatesNamesTheEntriesSaveImportDrops() = runTest {
+        val entries = listOf(
+            entry("Рестораны", "5", upTo = true), // 0: wins the tie with 1
+            entry("Кафе", "5"), // 1
+            entry("Такси", "3"), // 2: loses to 4
+            null, // 3: an unfinished row
+            entry("Такси", "7"), // 4
+            ConfirmedEntry(CategoryChoice.FreeText("  "), null, pct("9"), false), // 5: cannot be stored
+            ConfirmedEntry(CategoryChoice.FreeText("taxi"), "taxi", pct("1"), false), // 6: a different identity
+            entry("Лунные прогулки", "2"), // 7: loses to 8
+            entry("ЛУННЫЕ  прогулки", "2.5"), // 8
+        )
+        assertEquals(mapOf(1 to 0, 2 to 4, 7 to 8), importDuplicates(entries))
+        assertEquals(emptyMap(), importDuplicates(listOf(entry("Такси", "3"), entry("Аптеки", "3"))))
+
+        // It agrees with what a save keeps.
+        val store = testStore()
+        val bank = store.saveImport("Альфа", CURRENT, CURRENT, entries.filterNotNull().filterNot { it.percent == pct("9") }).ok()
+        assertEquals(
+            listOf("Кафе и рестораны" to "5", "Такси" to "7", "taxi" to "1", "ЛУННЫЕ прогулки" to "2.5"),
+            store.ruleSummary(bank.id, CURRENT),
+        )
+    }
+
+    @Test
     fun aKnownIdAndAnUnknownKeySpelledTheSameAreDifferentRules() = runTest {
         val store = testStore()
         val unknownTaxi = ConfirmedEntry(CategoryChoice.FreeText("taxi"), "taxi", pct("3"), false)

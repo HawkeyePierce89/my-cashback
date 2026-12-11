@@ -67,10 +67,13 @@
 
     <!-- Rule editor and the confirmation fields. -->
     <string name="field_bank">Банк</string>
+    <string name="field_bank_empty">Введите название банка.</string>
     <string name="field_month">Месяц</string>
+    <string name="field_month_missing">Выберите месяц.</string>
     <string name="field_month_expired">Выбранный месяц уже прошёл. Выберите месяц заново.</string>
     <string name="field_category">Категория</string>
     <string name="field_category_placeholder">Выберите категорию</string>
+    <string name="field_category_missing">Выберите категорию.</string>
     <string name="field_percent">Процент</string>
     <string name="field_percent_empty">Введите процент.</string>
     <string name="field_percent_malformed">Введите число, например 5 или 1,5.</string>
@@ -87,7 +90,17 @@
     <string name="picker_drag_handle">Маркер перемещения</string>
 
     <!-- Import confirmation. -->
-    <string name="import_replace_warning">У этого банка уже есть категории на выбранный месяц. Сохранение заменит их.</string>
+    <!-- Asked before a save that replaces the bank's rules: %1$d is the count, %2$s the bank, %3$s the month ("декабрь 2026"). -->
+    <plurals name="import_replace_title">
+        <item quantity="one">Заменить %1$d категорию банка «%2$s» на %3$s?</item>
+        <item quantity="few">Заменить %1$d категории банка «%2$s» на %3$s?</item>
+        <item quantity="many">Заменить %1$d категорий банка «%2$s» на %3$s?</item>
+        <item quantity="other">Заменить %1$d категории банка «%2$s» на %3$s?</item>
+    </plurals>
+    <string name="import_replace_confirm">Заменить</string>
+    <string name="import_no_rows_checked">Отметьте хотя бы одну строку</string>
+    <!-- A checked row the save drops for another row of the same category: %1$s is the kept percent ("5%", "до 7%"). -->
+    <string name="import_duplicate">Повтор: сохранится %1$s из другой строки</string>
     <string name="import_recognized">Распознано: %1$s</string>
     <string name="import_marker_check">Проверьте</string>
     <string name="import_marker_new">Новая</string>

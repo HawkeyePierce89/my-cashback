@@ -86,21 +86,21 @@ Decisions made in this plan:
 - Modify: `shared/src/commonMain/composeResources/values/strings.xml`
 - Modify: `data/src/commonTest/.../StoreReadsTest.kt`, `shared/src/commonTest/.../importing/ImportConfirmationHolderTest.kt`, `shared/src/commonTest/.../editor/RuleEditorHolderTest.kt`
 
-- [ ] Add `suspend fun ruleCount(bankName: String, month: YearMonth): Int` to the store: a count query only, with no schema change. It returns 0 for an unknown bank and folds the bank name the same way `bankHasRules` does.
-- [ ] Item 1: replace the passive `replacesExisting` notice with an explicit confirmation.
+- [x] Add `suspend fun ruleCount(bankName: String, month: YearMonth): Int` to the store: a count query only, with no schema change. It returns 0 for an unknown bank and folds the bank name the same way `bankHasRules` does.
+- [x] Item 1: replace the passive `replacesExisting` notice with an explicit confirmation.
   - On `save()`, a valid form whose bank already has rules for the month (counted fresh at save time) sets `replaceConfirmation = ReplaceConfirmation(bankName, month, count)` and does not write.
   - `confirmReplace()` saves. `cancelReplace()` keeps the input.
   - The screen shows "Заменить {N} категорий банка «{bank}» на {month}?" with plural forms (`<plurals>` and `pluralStringResource`).
-- [ ] Item 2: the save buttons of the editor and the confirmation stay enabled except while saving.
+- [x] Item 2: the save buttons of the editor and the confirmation stay enabled except while saving.
   - `save()` on an invalid form sets a `showErrors` flag that reveals each blocker inline: a blank bank, no month selected, no category (an error under the category button), an invalid percent, and on the confirmation "Отметьте хотя бы одну строку".
   - An expired month keeps its existing message.
-- [ ] Item 3: compute the duplicate groups among the checked rows by the category identity the store uses (`CategoryCatalog.resolve` / `CategoryIdentity`). Mark every row that will be dropped with "Повтор: сохранится {percent} из другой строки", following the store's rule (higher percent wins, first wins a tie). Unchecked rows are ignored, and the markers update as rows are checked, edited or removed.
-- [ ] Tests:
+- [x] Item 3: compute the duplicate groups among the checked rows by the category identity the store uses (`CategoryCatalog.resolve` / `CategoryIdentity`). Mark every row that will be dropped with "Повтор: сохранится {percent} из другой строки", following the store's rule (higher percent wins, first wins a tie). Unchecked rows are ignored, and the markers update as rows are checked, edited or removed.
+- [x] Tests:
   - the store: `ruleCount`;
   - the confirmation holder: the replace dialog appears only when there are existing rules, confirm writes and cancel does not;
   - each save blocker is revealed on a tap while the button stays enabled, in both holders;
   - the duplicate markers, including a tie, a higher second percent, and an unchecked duplicate that is ignored.
-- [ ] Run the gates. They must pass before Task 2.
+- [x] Run the gates. They must pass before Task 2.
 
 ### Task 2: Reads that recover, the overview's first load, the bank month and midnight (carried-over items 4, 6, 7, 8)
 

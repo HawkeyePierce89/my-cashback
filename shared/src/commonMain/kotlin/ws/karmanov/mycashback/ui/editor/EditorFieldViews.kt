@@ -49,10 +49,13 @@ import ws.karmanov.mycashback.ui.app.monthTitle
 import ws.karmanov.mycashback.ui.overview.MonthChoice
 import ws.karmanov.mycashback.ui.resources.Res
 import ws.karmanov.mycashback.ui.resources.field_bank
+import ws.karmanov.mycashback.ui.resources.field_bank_empty
 import ws.karmanov.mycashback.ui.resources.field_category
+import ws.karmanov.mycashback.ui.resources.field_category_missing
 import ws.karmanov.mycashback.ui.resources.field_category_placeholder
 import ws.karmanov.mycashback.ui.resources.field_month
 import ws.karmanov.mycashback.ui.resources.field_month_expired
+import ws.karmanov.mycashback.ui.resources.field_month_missing
 import ws.karmanov.mycashback.ui.resources.field_percent
 import ws.karmanov.mycashback.ui.resources.field_percent_empty
 import ws.karmanov.mycashback.ui.resources.field_percent_malformed
@@ -69,7 +72,7 @@ object EditorTags {
 
 /**
  * The bank name with the known banks as suggestion chips under it while the field has focus. A
- * name no bank has yet is allowed.
+ * name no bank has yet is allowed. [error] shows "enter the bank name" under the field.
  */
 @Composable
 fun BankInput(
@@ -78,6 +81,7 @@ fun BankInput(
     onPick: (Bank) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    error: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
     Column(modifier) {
@@ -87,6 +91,12 @@ fun BankInput(
             label = { Text(stringResource(Res.string.field_bank)) },
             enabled = enabled,
             singleLine = true,
+            isError = error,
+            supportingText = if (error) {
+                { Text(stringResource(Res.string.field_bank_empty)) }
+            } else {
+                null
+            },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth().testTag(EditorTags.BANK).onFocusChanged { focused = it.isFocused },
         )
@@ -104,13 +114,17 @@ fun BankInput(
     }
 }
 
-/** The month as two segments, the current month and the next, with the expired-month notice. */
+/**
+ * The month as two segments, the current month and the next, with the expired-month notice. [error]
+ * shows "pick a month" under them.
+ */
 @Composable
 fun MonthInput(
     state: MonthFieldState,
     onPick: (MonthChoice) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    error: Boolean = false,
 ) {
     Column(modifier) {
         Text(
@@ -126,14 +140,22 @@ fun MonthInput(
             enabled = enabled,
         )
         if (state.monthExpired) {
-            Text(
-                stringResource(Res.string.field_month_expired),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 4.dp),
-            )
+            FieldError(stringResource(Res.string.field_month_expired))
+        } else if (error) {
+            FieldError(stringResource(Res.string.field_month_missing))
         }
     }
+}
+
+/** An inline error under a field that has no supporting text of its own. */
+@Composable
+private fun FieldError(text: String) {
+    Text(
+        text,
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(top = 4.dp),
+    )
 }
 
 /**
@@ -163,7 +185,8 @@ fun MonthSegments(
 
 /**
  * The picked category as a button that opens the [CategoryPickerSheet], with an optional [marker]
- * (the import confirmation's "check" and "new").
+ * (the import confirmation's "check" and "new"). [error] outlines it in the error colour and shows
+ * "pick a category" under it.
  */
 @Composable
 fun CategoryInput(
@@ -173,13 +196,29 @@ fun CategoryInput(
     testTag: String = EditorTags.CATEGORY,
     marker: @Composable (() -> Unit)? = null,
     enabled: Boolean = true,
+    error: Boolean = false,
+) {
+    Column(modifier) {
+        CategoryButton(picker, onClick, testTag, marker, enabled, error)
+        if (error) FieldError(stringResource(Res.string.field_category_missing))
+    }
+}
+
+@Composable
+private fun CategoryButton(
+    picker: CategoryPicker,
+    onClick: () -> Unit,
+    testTag: String,
+    marker: @Composable (() -> Unit)?,
+    enabled: Boolean,
+    error: Boolean,
 ) {
     val label = stringResource(Res.string.field_category)
     val name = picker.displayName
     Surface(
         shape = MaterialTheme.shapes.extraSmall,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = modifier
+        border = BorderStroke(1.dp, if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline),
+        modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .testTag(testTag)

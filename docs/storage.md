@@ -68,6 +68,7 @@ A failed write changes nothing. Every write runs in one transaction, and a rejec
 | Function | What it does |
 |---|---|
 | `suspend fun bankHasRules(bankName, month): Boolean` | Whether the bank, compared by match key, has any rule for `month`. An empty or unknown name gives false. This is the input of `importMonthChoice` in `:core`. |
+| `suspend fun ruleCount(bankName, month): Int` | How many rules the bank, compared by match key as in `bankHasRules`, has for `month`: what a `saveImport` for that bank and month would replace. An empty or unknown name gives 0. The import confirmation asks before replacing them. |
 | `suspend fun deletePastMonths(currentMonth): Int` | Deletes every rule of a month before `currentMonth` and returns how many were deleted. It counts and deletes in one transaction. Banks are kept, even when they are left with no rules. |
 | `suspend fun monthsWithRules(currentMonth): Set<YearMonth>` | Which of `currentMonth` and the next month have at least one readable rule of any bank. |
 | `fun monthsWithRulesFlow(currentMonth, bankId: BankId? = null): Flow<Set<YearMonth>>` | The same set, for one bank when `bankId` is set, as a `Flow`. It re-emits after every change to rules: imports, manual rules, edits, deletes, bank deletes and cleanup. The overview and the bank screen use it to show or hide the month switch. |
@@ -88,7 +89,7 @@ StoredRule(id: RuleId, bank: Bank, month: YearMonth, categoryId: String?, displa
 
 `displayName` is the dictionary display name of a known category, and the stored display name of an unknown one (or of a known id that is no longer in the dictionary). `recognizedName` is the name OCR read, kept as provenance. It is null for a rule entered by hand and for an import row the user added; an edit that keeps the category identity keeps it, even though the edited rule's source is `manual`.
 
-Every read except `bankHasRules` skips a rule whose stored percent is unreadable. See [Unreadable stored percents](#unreadable-stored-percents).
+Every read except `bankHasRules` and `ruleCount` skips a rule whose stored percent is unreadable. See [Unreadable stored percents](#unreadable-stored-percents).
 
 ### Category search and resolution
 
@@ -264,6 +265,8 @@ The confirmation screen in `:shared` maps a recognised entry with `ImportedEntry
 
 An empty entry list clears the bank's month and still counts as a use. The import pipeline keeps the same category with two percents as two entries (see [Import pipeline](import.md#pipeline)). The store keeps one rule per category, the higher percent.
 
+`importDuplicates(entries: List<ConfirmedEntry?>): Map<Int, Int>` answers, without a database, which entries step 5 drops: it maps the index of each dropped entry to the index of the entry kept for the same identity. Null entries and entries whose category cannot be stored are ignored. The import confirmation uses it to mark the duplicate rows before a save.
+
 ## Editing a rule
 
 `replaceRule(original, bankName, month, currentMonth, category, percent, upTo)` is how the editor saves an edit. The new values may move the rule to another bank (an existing one or a new one), to the other writable month, or to another category. It runs in one transaction:
@@ -280,14 +283,14 @@ The new rule keeps the original's `recognized_name` only when its category ident
 
 ## Unreadable stored percents
 
-`percent` is stored as text. A value that `Percent.parse` rejects ("abc", "0", "150") can only come from outside the app, but it must not break the screens. Every read except `bankHasRules` skips such a rule as if it did not exist:
+`percent` is stored as text. A value that `Percent.parse` rejects ("abc", "0", "150") can only come from outside the app, but it must not break the screens. Every read except `bankHasRules` and `ruleCount` skips such a rule as if it did not exist:
 
 - `overview` leaves it out, and the bank is still listed, in `banksWithoutRules` when it has no other rule;
 - `bankRules` and `ruleAt` leave it out;
 - `rule(id)` gives `RuleNotFound`;
 - `monthsWithRules` and `monthsWithRulesFlow` do not count it.
 
-The one exception is `bankHasRules`, a plain count: it still counts such a rule, so a bank whose only rule for a month is unreadable gets the "already has rules" month default and replace warning.
+The exceptions are `bankHasRules` and `ruleCount`, plain counts: they still count such a rule, so a bank whose only rule for a month is unreadable gets the "already has rules" month default and the replace confirmation.
 
 A parseable non-canonical value, such as "1.50" or "1,5", is read as its canonical percent (`1.5`), so it compares correctly when the best offers are marked.
 

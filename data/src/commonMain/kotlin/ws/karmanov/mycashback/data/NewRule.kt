@@ -96,13 +96,39 @@ internal fun ConfirmedEntry.toNewRule(): NewRule? =
  * One rule per identity, in the order the identities first appear. Of rules with the same identity
  * the one with the higher percent wins, and the first one on a tie.
  */
-internal fun collapseByIdentity(rules: List<NewRule>): List<NewRule> {
-    val winners = LinkedHashMap<CategoryIdentity, NewRule>()
-    for (rule in rules) {
-        val current = winners[rule.identity]
-        if (current == null || rule.percent > current.percent) winners[rule.identity] = rule
+internal fun collapseByIdentity(rules: List<NewRule>): List<NewRule> =
+    winnersByIdentity(rules.map { it.identity to it.percent }).values.map { rules[it] }
+
+/**
+ * Which of [entries] [CashbackStore.saveImport] drops as duplicates, by index: each dropped entry is
+ * mapped to the entry kept for the same category identity (the higher percent wins, the first one on
+ * a tie, as in [collapseByIdentity]). Null entries and entries whose category cannot be stored are
+ * ignored; an entry that is not a key of the result is saved.
+ */
+fun importDuplicates(entries: List<ConfirmedEntry?>): Map<Int, Int> {
+    val keyed = entries.map { entry -> entry?.category?.identityOrNull()?.let { it to entry.percent } }
+    val winners = winnersByIdentity(keyed)
+    return buildMap {
+        keyed.forEachIndexed { index, key ->
+            val winner = key?.let { winners.getValue(it.first) }
+            if (winner != null && winner != index) put(index, winner)
+        }
     }
-    return winners.values.toList()
+}
+
+/**
+ * The index of the winning item for each identity, in the order the identities first appear: the
+ * higher percent wins, the first one on a tie. Null items are skipped.
+ */
+private fun winnersByIdentity(items: List<Pair<CategoryIdentity, Percent>?>): Map<CategoryIdentity, Int> {
+    val winners = LinkedHashMap<CategoryIdentity, Int>()
+    items.forEachIndexed { index, item ->
+        if (item == null) return@forEachIndexed
+        val (identity, percent) = item
+        val current = winners[identity]
+        if (current == null || percent > checkNotNull(items[current]).second) winners[identity] = index
+    }
+    return winners
 }
 
 /** Inserts [rule] for bank [bankId] and the month with code [month], and returns its id. */

@@ -1,21 +1,13 @@
-@file:OptIn(ExperimentalCoroutinesApi::class)
-
 package ws.karmanov.mycashback.ui.importing
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -23,12 +15,14 @@ import kotlinx.datetime.YearMonth
 import ws.karmanov.mycashback.core.category.Category
 import ws.karmanov.mycashback.core.category.MatchKind
 import ws.karmanov.mycashback.core.importing.ImportedEntry
+import ws.karmanov.mycashback.core.parser.Percent
 import ws.karmanov.mycashback.data.Bank
 import ws.karmanov.mycashback.data.CashbackStore
 import ws.karmanov.mycashback.data.CategoryChoice
 import ws.karmanov.mycashback.data.ConfirmedEntry
 import ws.karmanov.mycashback.data.StoreError
 import ws.karmanov.mycashback.data.StoreResult
+import ws.karmanov.mycashback.data.importDuplicates
 import ws.karmanov.mycashback.ui.app.AppSession
 import ws.karmanov.mycashback.ui.app.LeaveGuarded
 import ws.karmanov.mycashback.ui.common.UiMessage
@@ -105,6 +99,22 @@ data class ImportRow(
     }
 }
 
+/**
+ * A checked row that a save drops as a duplicate: another checked row has the same category
+ * identity and wins (the higher percent, the first row on a tie; see [importDuplicates]).
+ *
+ * @property keptRowId the row saved in its place.
+ * @property percent the kept row's percent.
+ * @property upTo the kept row's "up to".
+ */
+data class DuplicateMarker(val keptRowId: Long, val percent: Percent, val upTo: Boolean)
+
+/**
+ * The question asked before a save that replaces rules: the bank [bankName] already has [count]
+ * rules for [month], and the save replaces them all.
+ */
+data class ReplaceConfirmation(val bankName: String, val month: YearMonth, val count: Int)
+
 /** One-off signals from the import confirmation to its screen. */
 sealed interface ImportConfirmationEvent {
     /** The import was saved for [month]; the app returns to the overview of that month. */
@@ -119,7 +129,9 @@ sealed interface ImportConfirmationEvent {
  *
  * @property importMissing the recognised entries are no longer available (the app was restarted);
  *   nothing can be saved.
- * @property replacesExisting the bank already has rules for the selected month; saving replaces them.
+ * @property duplicates the checked rows a save drops as duplicates, by row id.
+ * @property replaceConfirmation a save found rules to replace and asks first; null when not asking.
+ * @property showErrors a save was tapped while something blocked it, so every blocker is shown inline.
  * @property dirty some input differs from the recognised import.
  * @property confirmLeave the user asked to leave with changes; the discard dialog is shown.
  * @property saving a save is running.
@@ -130,7 +142,9 @@ data class ImportConfirmationState(
     val month: MonthFieldState,
     val rows: List<ImportRow>,
     val importMissing: Boolean = false,
-    val replacesExisting: Boolean = false,
+    val duplicates: Map<Long, DuplicateMarker> = emptyMap(),
+    val replaceConfirmation: ReplaceConfirmation? = null,
+    val showErrors: Boolean = false,
     val dirty: Boolean = false,
     val confirmLeave: Boolean = false,
     val saving: Boolean = false,
@@ -143,6 +157,18 @@ data class ImportConfirmationState(
     val canSave: Boolean
         get() = !saving && !importMissing && !bank.isBlank && month.selected != null &&
             checkedRows.isNotEmpty() && checkedRows.all { it.isValid }
+
+    /** The blank bank name is shown as an error. */
+    val bankError: Boolean get() = showErrors && bank.isBlank
+
+    /** The missing month is shown as an error; an expired month keeps its own message instead. */
+    val monthError: Boolean get() = showErrors && month.selected == null && !month.monthExpired
+
+    /** "Check at least one row" is shown. */
+    val noRowCheckedError: Boolean get() = showErrors && checkedRows.isEmpty()
+
+    /** The missing category of [row] is shown as an error under its category button. */
+    fun categoryError(row: ImportRow): Boolean = showErrors && row.checked && row.category.choice == null
 }
 
 /**
@@ -153,10 +179,15 @@ data class ImportConfirmationState(
  *   can be toggled, edited through the same category picker and percent field as the rule editor,
  *   removed, and added by hand.
  * - The bank and the month use the rule editor's fields, optionally prefilled with [bankName] and
- *   [month] (the overview hint's bank; a prefilled month counts as picked by hand), and
- *   [ImportConfirmationState.replacesExisting] warns when the bank already has rules for the month.
+ *   [month] (the overview hint's bank; a prefilled month counts as picked by hand).
+ * - The save button is never disabled except while a save runs. A save that something blocks sets
+ *   [ImportConfirmationState.showErrors], which reveals every blocker inline.
+ * - A save first counts the bank's rules for the month ([CashbackStore.ruleCount], fresh at save
+ *   time). When there are some, it asks through [ImportConfirmationState.replaceConfirmation] and
+ *   writes only after [confirmReplace]; [cancelReplace] keeps the input.
  * - A save stores only the checked rows through [CashbackStore.saveImport], emits
- *   [ImportConfirmationEvent.Saved] with the month, and forgets the pending import.
+ *   [ImportConfirmationEvent.Saved] with the month, and forgets the pending import. Checked rows the
+ *   store drops as duplicates are marked in [ImportConfirmationState.duplicates].
  * - Every back path calls [requestLeave]; [ImportConfirmationEvent.Leave] is emitted only when
  *   nothing was changed or after [confirmLeave].
  * - When the current month moves, an expired month is cleared and must be picked again (see
@@ -193,7 +224,8 @@ class ImportConfirmationHolder(
         /** The month the user picked by hand; null when none. */
         val pickedMonth: YearMonth?,
         val baseline: Inputs,
-        val replacesExisting: Boolean = false,
+        val replaceConfirmation: ReplaceConfirmation? = null,
+        val showErrors: Boolean = false,
         val confirmLeave: Boolean = false,
         val saving: Boolean = false,
         val message: UiMessage? = null,
@@ -233,10 +265,6 @@ class ImportConfirmationHolder(
     val state: StateFlow<ImportConfirmationState> =
         combine(form, bankField.state, monthField.state, ::stateOf)
             .stateIn(scope, SharingStarted.Eagerly, snapshot())
-
-    init {
-        replaceWarning()
-    }
 
     // Every input intent below is ignored while a save runs: the save writes the rows taken when it
     // started and closes the screen on success, so a later change would be silently lost.
@@ -293,41 +321,84 @@ class ImportConfirmationHolder(
     }
 
     /**
-     * Saves the checked rows when [ImportConfirmationState.canSave]. Otherwise it only reveals the
-     * percent errors of the checked rows, so an empty percent field shows why nothing happened.
+     * Saves the checked rows when [ImportConfirmationState.canSave]; otherwise it sets
+     * [ImportConfirmationState.showErrors] and reveals the percent errors of the checked rows, so
+     * every blocker shows why nothing happened. When the bank already has rules for the month (counted
+     * now), it asks through [ImportConfirmationState.replaceConfirmation] instead of writing.
      */
     fun save() {
-        if (outcome.value != null) return
+        if (outcome.value != null || form.value.saving || form.value.replaceConfirmation != null) return
         val current = snapshot()
         if (!current.canSave) {
             form.update { f ->
-                f.copy(rows = f.rows.map { if (it.checked) it.copy(percent = it.percent.copy(edited = true)) else it })
+                f.copy(
+                    showErrors = true,
+                    rows = f.rows.map { if (it.checked) it.copy(percent = it.percent.copy(edited = true)) else it },
+                )
             }
             return
         }
         val bank = current.bank.text
         val month = checkNotNull(current.month.selected)
-        val checked = current.checkedRows
-        val entries = checked.map { checkNotNull(it.toConfirmedEntry()) }
         form.update { it.copy(saving = true) }
         scope.launch {
-            val result = try {
-                store.saveImport(bank, month, session.currentMonth.value, entries)
+            val count = try {
+                store.ruleCount(bank, month)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 form.update { it.copy(saving = false, message = UiMessage.StorageFailure) }
                 return@launch
             }
-            when (result) {
-                is StoreResult.Ok -> {
-                    form.update { it.copy(saving = false) }
-                    pendingImports.remove(importId)
-                    finish(ImportConfirmationEvent.Saved(month))
-                }
-                is StoreResult.Err -> form.update { f ->
-                    f.copy(saving = false, message = saveFailureMessage(result.error, f.rows, checked))
-                }
+            if (count > 0) {
+                form.update { it.copy(saving = false, replaceConfirmation = ReplaceConfirmation(bank.trim(), month, count)) }
+            } else {
+                write(bank, month, current.checkedRows)
+            }
+        }
+    }
+
+    /**
+     * The user agreed to replace the bank's rules: saves. When the bank or the month changed since
+     * the question was asked, or the input can no longer be saved, it asks again through [save]
+     * instead.
+     */
+    fun confirmReplace() {
+        val confirmation = form.value.replaceConfirmation ?: return
+        if (outcome.value != null || form.value.saving) return
+        form.update { it.copy(replaceConfirmation = null) }
+        val current = snapshot()
+        val month = current.month.selected
+        if (!current.canSave || current.bank.text.trim() != confirmation.bankName || month != confirmation.month) {
+            save()
+            return
+        }
+        form.update { it.copy(saving = true) }
+        scope.launch { write(current.bank.text, checkNotNull(month), current.checkedRows) }
+    }
+
+    /** The user declined to replace the bank's rules; nothing is written and the input stays. */
+    fun cancelReplace() = form.update { it.copy(replaceConfirmation = null) }
+
+    /** Writes the [checked] rows; [ImportConfirmationState.saving] is already set. */
+    private suspend fun write(bank: String, month: YearMonth, checked: List<ImportRow>) {
+        val entries = checked.map { checkNotNull(it.toConfirmedEntry()) }
+        val result = try {
+            store.saveImport(bank, month, session.currentMonth.value, entries)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            form.update { it.copy(saving = false, message = UiMessage.StorageFailure) }
+            return
+        }
+        when (result) {
+            is StoreResult.Ok -> {
+                form.update { it.copy(saving = false) }
+                pendingImports.remove(importId)
+                finish(ImportConfirmationEvent.Saved(month))
+            }
+            is StoreResult.Err -> form.update { f ->
+                f.copy(saving = false, message = saveFailureMessage(result.error, f.rows, checked))
             }
         }
     }
@@ -388,27 +459,6 @@ class ImportConfirmationHolder(
         if (!form.value.saving) change()
     }
 
-    /** Keeps [ImportConfirmationState.replacesExisting] up to date with the bank and the month. */
-    private fun replaceWarning() {
-        combine(bankField.text, monthField.state.map { it.selected }) { bank, month -> bank to month }
-            .distinctUntilChanged()
-            .mapLatest { (bank, month) -> hasRules(bank, month) }
-            .onEach { has -> form.update { it.copy(replacesExisting = has) } }
-            .launchIn(scope)
-    }
-
-    private suspend fun hasRules(bank: String, month: YearMonth?): Boolean {
-        if (bank.isBlank() || month == null) return false
-        return try {
-            store.bankHasRules(bank, month)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            reportFailure()
-            false
-        }
-    }
-
     private fun snapshot(): ImportConfirmationState = stateOf(form.value, bankField.state.value, monthField.state.value)
 
     private fun stateOf(form: Form, bank: BankFieldState, month: MonthFieldState): ImportConfirmationState {
@@ -418,7 +468,9 @@ class ImportConfirmationHolder(
             month = month,
             rows = form.rows,
             importMissing = form.importMissing,
-            replacesExisting = form.replacesExisting,
+            duplicates = duplicatesOf(form.rows),
+            replaceConfirmation = form.replaceConfirmation,
+            showErrors = form.showErrors,
             dirty = inputs != form.baseline,
             confirmLeave = form.confirmLeave,
             saving = form.saving,
@@ -430,6 +482,16 @@ class ImportConfirmationHolder(
 
     private fun reportFailure() {
         form.update { it.copy(message = UiMessage.StorageFailure) }
+    }
+}
+
+/** The checked [rows] a save drops as duplicates, by row id, each with the row kept in its place. */
+internal fun duplicatesOf(rows: List<ImportRow>): Map<Long, DuplicateMarker> {
+    val checked = rows.filter { it.checked }
+    val entries = checked.map { it.toConfirmedEntry() }
+    return importDuplicates(entries).entries.associate { (dropped, kept) ->
+        val entry = checkNotNull(entries[kept])
+        checked[dropped].id to DuplicateMarker(checked[kept].id, entry.percent, entry.upTo)
     }
 }
 
