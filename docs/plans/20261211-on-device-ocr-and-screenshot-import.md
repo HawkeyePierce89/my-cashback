@@ -1,0 +1,408 @@
+# On-device OCR and screenshot import (stage 5)
+
+## Overview
+
+The user taps "Добавить" → "Из скриншотов", picks up to 10 screenshots in the system photo picker, and sees "Распознаём скриншот i из N" with a cancel button while the text is recognised on the device. The import confirmation screen then opens with the recognised categories. iOS uses Apple Vision. Android uses PaddleOCR models through ONNX Runtime, bundled in the APK. Nothing goes over the network and no permission is requested.
+
+The stage also fixes the ten defects carried over from the stage 4 acceptance review.
+
+Decisions made in this plan:
+
+- **Maximum screenshot count: 10** (`MAX_SCREENSHOTS`). It is checked in common code after every picker result. A larger selection is rejected as a whole before anything is decoded. A dialog explains the limit and offers "Выбрать снова" and "Отмена".
+- **Android models, identified from the pinned reference (`rapidocr==3.10.1`, inspected in the built `my-cashback-fixtures-paddle` image):**
+  - Detection: `PP-OCRv6_det_small.onnx` (rapidocr key `multi_PP-OCRv6_det_small`, `Det.ocr_version: PP-OCRv6`, `model_type: small`). SHA-256 `090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f`, 9,929,594 bytes, URL `https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/det/PP-OCRv6_det_small.onnx`.
+  - Recognition: `cyrillic_PP-OCRv5_rec_mobile.onnx` (`LangRec.CYRILLIC`). SHA-256 `90f761b4bfcce0c8c561c0cb5c887b0971d3ec01c32164bdf7374a35b0982711`, 8,074,092 bytes, `.../v3.10.0/onnx/PP-OCRv5/rec/cyrillic_PP-OCRv5_rec_mobile.onnx`. Its character list is embedded in the model metadata (`character`), so no separate dictionary file is needed. Note: rapidocr also ships a distinct `eslav_PP-OCRv5_rec_mobile` (East Slavic) model. The reference does not use it, and neither does the app.
+  - Orientation classifier: `ch_ppocr_mobile_v2.0_cls_mobile.onnx` (`Cls.ocr_version: PP-OCRv4`, `use_cls: true`, threshold 0.9). SHA-256 `e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c`.
+- **What the app bundles:** the reference detector (PP-OCRv6 small) and the reference recognition model. The orientation classifier is **omitted**, because screenshots are upright. This is checked by re-running the reference with `use_cls=False` and comparing its output with the committed `paddle` fixtures, and then validated end to end by the Android device test against the unchanged expected entries. The PP-OCRv5 mobile detector (`ch_PP-OCRv5_det_mobile`, SHA-256 `4d97c44a…ae78ae`) is used only if ONNX Runtime for Android cannot load the v6 model (an unsupported operator); that switch must then be recorded with its reason.
+- **Model files:**
+  - They are committed to git under `androidApp/src/main/assets/ocr/`.
+  - `tools/models/fetch-paddle-models.sh` fetches them once from the pinned URLs and verifies them against `androidApp/ocr-models.lock`, which records the name, URL, SHA-256, size and licence of each file.
+  - The Gradle task `:androidApp:verifyOcrModels`, wired into `preBuild`, checks the checksums offline. The build never downloads anything.
+- **iOS Vision settings:** `VNRecognizeTextRequest` revision 3, `.accurate`, `["ru-RU", "en-US"]`, `usesLanguageCorrection = false`. Correction is switched on only if the simulator test shows that "off" misses an expected entry and "on" reaches it; the measurement is recorded either way.
+- **Duplicates on the confirmation screen (carried-over item 3):** duplicates are marked, not blocked. Among the checked rows with the same category identity, the row the store will keep is the one with the higher percent, or the first one on a tie (the `saveImport` rule). Every other row of the group shows "Повтор: сохранится {percent} из другой строки".
+- **Parser and dictionary:** no changes are planned. If the Android device test cannot reach an expected entry, the entry is listed in `docs/ocr.md` and in this plan. A parser fix is made only if it is strictly needed, together with a fixture test built from the Android output. The test is never weakened.
+
+## Context
+
+- Files involved:
+  - `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/importing/{ScreenshotSource,ImportLauncher,PendingImports,ImportConfirmationHolder,ImportConfirmationScreen}.kt`
+  - `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/app/{AppContainer,AppNavigation,AppSession,LeaveGuard}.kt`, `ui/App.kt`
+  - `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/{overview,banks,editor}/*`
+  - `shared/src/commonMain/composeResources/values/strings.xml`
+  - `shared/src/iosMain/kotlin/ws/karmanov/mycashback/ui/MainViewController.kt`
+  - `shared/src/commonTest/...` (`FakeScreenshotSource`, `TestStore` with `FailingDriver` and `HeldDispatcher`, the holder tests) and `shared/src/iosTest/...` (`AppShellUiTest`, `MainPathsUiTest`)
+  - `core/src/commonMain/kotlin/ws/karmanov/mycashback/core/` (a new `ocr` package), `core/src/commonTest/.../importing/RealImportTest.kt`, `core/src/commonTest/.../parser/fixtures/FixtureFormatTest.kt`
+  - `core/fixtures/real/*`
+  - `data/src/commonMain/kotlin/ws/karmanov/mycashback/data/CashbackStore.kt`, `data/src/commonMain/sqldelight/.../CashbackRule.sq`
+  - `androidApp/build.gradle.kts`, `androidApp/src/main/AndroidManifest.xml`, `androidApp/src/main/kotlin/ws/karmanov/mycashback/{MainActivity,MyCashbackApplication}.kt`
+  - `iosApp/iosApp.xcodeproj/project.pbxproj` (`OTHER_LDFLAGS`)
+  - `buildSrc/build.gradle.kts`, `buildSrc/src/main/kotlin/GenerateTestFixtures.kt`
+  - `gradle/libs.versions.toml`
+  - `tools/fixtures/fixturegen.swift`, `tools/fixtures/generate.sh`, `tools/fixtures/paddle/*`
+  - `docs/{parser-input,ui,import}.md`, `README.md`
+- Related patterns:
+  - plain-Kotlin state holders wrapped by `HolderViewModel`;
+  - `UiMessage` mapped to strings through an exhaustive `when`;
+  - `OutcomeEffect` and `popFrom` in the navigation;
+  - `LeaveGuarded`;
+  - fixture embedding through `GenerateTestFixtures`;
+  - `testStore()`, `FailingDriver`, `HeldDispatcher` and `FakeClock` in the tests;
+  - `verifyNoHardcodedText` (no Cyrillic in `*Main` sources).
+- Dependencies (each with its reason; none does networking, analytics or crash reporting):
+  - `com.microsoft.onnxruntime:onnxruntime-android` (MIT): runs the PaddleOCR ONNX models on Android. It is pinned to `1.32.0`, the version the reference pipeline uses; if that version is not published for Android, the newest published one is used and recorded. No transitive network code.
+  - Test-only, in the `androidApp` `androidTest` and `test` configurations, not packaged into the app:
+    - `androidx.test:runner` and `androidx.test.ext:junit` (Apache-2.0): the instrumentation runner;
+    - `org.jetbrains.compose.ui:ui-test` (already in the catalog) and `androidx.compose.ui:ui-test-manifest`, debug only (Apache-2.0): Compose UI tests on the emulator;
+    - `app.cash.sqldelight:android-driver` (`libs.sqldelight.android.driver`, already in the catalog, Apache-2.0) as `androidTestImplementation`: `:data` declares it as `implementation`, so it is not on the `androidApp` test classpath otherwise, and the harness needs `AndroidSqliteDriver` for its in-memory store;
+    - `kotlin("test")`, `kotlinx-coroutines-test` and `kotlinx-serialization-json`, all already in the catalog.
+  - Test-only in `buildSrc`: `kotlin("test")` (JUnit 5 variant, Apache-2.0) as `testImplementation`, for the lock-file parser test.
+  - iOS uses only system frameworks: Vision, PhotosUI, ImageIO and CoreGraphics.
+
+## Development Approach
+
+- **Testing approach**: Regular (code first, then tests).
+- Complete each task fully before moving to the next.
+- Gates after every task: `./gradlew allTests :androidApp:assembleDebug :androidApp:lintDebug :data:verifySqlDelightMigration`. From Task 4 on, also the instrumented tests on the API 26 emulator through `tools/android/connected-api26.sh` (below). From Task 8 on, also `./gradlew :androidApp:testDebugUnitTest` and `./gradlew -p buildSrc test`. iOS app build: `xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build/ios.noindex build`.
+- **Minimum-API emulator.** Every minimum-API check runs on the API 26 AVD stored in `~/.android/avd/Medium_Phone_2.avd` (system image `system-images;android-26;google_apis;arm64-v8a`, device `medium_phone`). The `Medium_Phone.avd` directory is a different AVD on API 36.1 and is never used for these checks. On this machine the API 26 AVD is registered by `~/.android/avd/Medium_Phone.ini` (its `AvdId` is `Medium_Phone`), and `emulator -avd` takes that registered name, not the directory name, so the script resolves the AVD by its directory, `Medium_Phone_2.avd`.
+  - `tools/android/connected-api26.sh` (created in Task 4):
+    - it finds the `*.ini` in `~/.android/avd` whose `path=` ends in `/Medium_Phone_2.avd` and boots that AVD with `emulator -avd <name> -no-window -no-audio -no-snapshot-save &`. `API26_AVD=<name>` overrides the lookup, for a machine with an AVD created as below;
+    - it waits with `adb wait-for-device` and then polls until `getprop sys.boot_completed` is `1`;
+    - it picks that emulator's serial, asserts that `adb -s <serial> shell getprop ro.build.version.sdk` prints exactly `26`, and fails otherwise without running anything;
+    - it runs `ANDROID_SERIAL=<serial> ./gradlew :androidApp:connectedDebugAndroidTest`, so the tests run on that device only, even when other emulators are running.
+  - An equivalent AVD on another machine is created reproducibly with: `sdkmanager "system-images;android-26;google_apis;arm64-v8a"`, then `avdmanager create avd -n my_cashback_api26 -k "system-images;android-26;google_apis;arm64-v8a" -d medium_phone`, then `API26_AVD=my_cashback_api26 tools/android/connected-api26.sh`. Use the `x86_64` image of the same API level on an Intel host.
+- Code, identifiers, comments and documentation are in English. Russian appears only in `strings.xml` and in test data. No network access at run time.
+- Work only in this worktree. Never touch the main checkout or its untracked screenshots.
+- **CRITICAL: every task MUST include new/updated tests**
+- **CRITICAL: all tests must pass before starting next task**
+
+## Implementation Steps
+
+### Task 1: Import confirmation and editor saving (carried-over items 1, 2, 3)
+
+**Files:**
+- Modify: `data/src/commonMain/sqldelight/ws/karmanov/mycashback/data/db/CashbackRule.sq`, `data/src/commonMain/kotlin/ws/karmanov/mycashback/data/CashbackStore.kt`
+- Modify: `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/importing/ImportConfirmationHolder.kt`, `ImportConfirmationScreen.kt`
+- Modify: `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/editor/RuleEditorHolder.kt`, `RuleEditorScreen.kt`, `EditorFieldViews.kt`
+- Modify: `shared/src/commonMain/composeResources/values/strings.xml`
+- Modify: `data/src/commonTest/.../StoreReadsTest.kt`, `shared/src/commonTest/.../importing/ImportConfirmationHolderTest.kt`, `shared/src/commonTest/.../editor/RuleEditorHolderTest.kt`
+
+- [ ] Add `suspend fun ruleCount(bankName: String, month: YearMonth): Int` to the store: a count query only, with no schema change. It returns 0 for an unknown bank and folds the bank name the same way `bankHasRules` does.
+- [ ] Item 1: replace the passive `replacesExisting` notice with an explicit confirmation.
+  - On `save()`, a valid form whose bank already has rules for the month (counted fresh at save time) sets `replaceConfirmation = ReplaceConfirmation(bankName, month, count)` and does not write.
+  - `confirmReplace()` saves. `cancelReplace()` keeps the input.
+  - The screen shows "Заменить {N} категорий банка «{bank}» на {month}?" with plural forms (`<plurals>` and `pluralStringResource`).
+- [ ] Item 2: the save buttons of the editor and the confirmation stay enabled except while saving.
+  - `save()` on an invalid form sets a `showErrors` flag that reveals each blocker inline: a blank bank, no month selected, no category (an error under the category button), an invalid percent, and on the confirmation "Отметьте хотя бы одну строку".
+  - An expired month keeps its existing message.
+- [ ] Item 3: compute the duplicate groups among the checked rows by the category identity the store uses (`CategoryCatalog.resolve` / `CategoryIdentity`). Mark every row that will be dropped with "Повтор: сохранится {percent} из другой строки", following the store's rule (higher percent wins, first wins a tie). Unchecked rows are ignored, and the markers update as rows are checked, edited or removed.
+- [ ] Tests:
+  - the store: `ruleCount`;
+  - the confirmation holder: the replace dialog appears only when there are existing rules, confirm writes and cancel does not;
+  - each save blocker is revealed on a tap while the button stays enabled, in both holders;
+  - the duplicate markers, including a tie, a higher second percent, and an unchecked duplicate that is ignored.
+- [ ] Run the gates. They must pass before Task 2.
+
+### Task 2: Reads that recover, the overview's first load, the bank month and midnight (carried-over items 4, 6, 7, 8)
+
+**Files:**
+- Create: `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/common/RecoveringReads.kt`
+- Modify: `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/overview/{OverviewHolder,OverviewScreen}.kt`, `ui/banks/{BanksHolder,BankDetailHolder}.kt`, `ui/editor/BankField.kt` (and its users), `ui/app/{AppSession,AppNavigation}.kt`, `ui/App.kt`
+- Modify: the matching holder tests, `shared/src/commonTest/.../ui/testing/TestStore.kt` (`HeldDispatcher.releaseOne()`) and `AppSessionTest.kt`
+
+- [ ] Item 4: add one operator, `Flow<T>.recoverReads(onFailure: () -> Unit)`.
+  - A failure reports once per failure streak through `onFailure` (the existing `StorageFailure` message), then re-subscribes with backoff: 1 s, 2 s, 4 s and so on, capped at 30 s.
+  - The streak resets after a successful emission, and `CancellationException` is never caught.
+  - Apply it to every store read flow: the overview (overview, months, hint banks), the banks list, the bank screen (bank, rules, months) and the bank suggestions of the editor and the confirmation.
+- [ ] Item 6: the overview renders neither the non-empty layout nor the empty state until `loaded` is true; before that it shows only the title bar.
+  - `loaded` becomes true only once BOTH initial reads have delivered: the banks read (`store.banks()`, which drives `isEmpty`) and the overview read of the shown month (`store.overview`). The holder keeps one flag per read and sets `loaded` from both; neither read alone sets it.
+  - `isEmpty` stays reactive: it is recomputed from every emission of the banks read, so an overview that starts empty switches to the populated layout after the first save and back to the empty state when the last bank is deleted. The existing `theEmptyStateIsShownOnlyWithoutAnyBank` test stays unchanged and passing.
+- [ ] Item 7: `Route.BankDetail` gets a `month` (ISO). The overview passes its shown month, and `BankDetailHolder` starts on it when it is writable; otherwise it starts on the current month.
+- [ ] Item 8:
+  - `AppSession.watchDayChange()` is a suspend loop: `delay(60 s)` followed by `onForeground()`, which is idempotent.
+  - `App` runs it in `repeatOnLifecycle(STARTED)`, so it runs only while the app is in the foreground. It covers both the date crossing midnight and the month changing.
+- [ ] Tests:
+  - with `FailingDriver`: the overview, the banks list, the bank screen and the suggestions report once and show data again after `failing = false` and the backoff, in virtual time;
+  - delayed initial reads: add `HeldDispatcher.releaseOne()` (forwards only the oldest held block). With the store dispatcher held from construction, the test releases the held store blocks one at a time and records every `OverviewState`. On an empty database no recorded state has `loaded = true` with `isEmpty = false`; on a database with one bank and rules in the shown month no recorded state has `loaded = true` with `isEmpty = true` or with no groups. In both cases `loaded` turns true only after the banks read and the overview read have both delivered;
+  - transitions: an initially empty overview is `loaded` and `isEmpty`; after a save it is not `isEmpty` and shows the bank; after `deleteBank` it is `isEmpty` again, with `loaded` true throughout;
+  - the bank holder starts on the next month passed in;
+  - `AppSessionTest`: the fake clock moves past midnight into a new month, and after 60 s of virtual time `currentMonth` changes and the cleanup runs.
+- [ ] Run the gates. They must pass before Task 3.
+
+### Task 3: Navigation safety and route text (carried-over items 5, 9, 10 on iOS)
+
+**Files:**
+- Create: `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/app/RouteText.kt`
+- Modify: `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/app/AppNavigation.kt`, the screens that navigate
+- Modify: `shared/src/iosTest/kotlin/ws/karmanov/mycashback/ui/{AppShellUiTest,MainPathsUiTest}.kt`, `shared/src/commonTest/.../ui/RouteTextTest.kt` (new), `RuleEditorHolderTest.kt`, `ImportConfirmationHolderTest.kt`
+
+- [ ] Item 5: add `NavHostController.navigateFrom(entry, route)`. It navigates only while `entry` is the current entry and its lifecycle is `RESUMED`. Use it for every forward navigation: bank rows, add buttons, rule rows, hint chips, the banks icon and the import outcome.
+- [ ] Item 9: routes no longer carry raw free text.
+  - `RouteText.encode` and `decode` turn a string into lowercase hex of its UTF-8 bytes. An empty string means null.
+  - `RuleEditor` and `ImportConfirmation` hold `bankName` encoded this way in a non-null `String` field, with a decoded accessor.
+  - A bank named `null`, `%`, `/`, `#`, `?` or `50%/#1?` round-trips exactly.
+- [ ] Item 10 tests (iOS part):
+  - `MainPathsUiTest`: a back event dispatched through the host's `NavigationEventDispatcher` (the path the iOS edge swipe takes) on a dirty editor and on a dirty confirmation shows "Выйти без сохранения?", and on a clean one leaves;
+  - a fast double click on a bank row, the add button and a rule row pushes one screen;
+  - a hint chip and a bank screen "add" for banks named `null` and `50%/#1?` open an editor showing the exact name.
+- [ ] Holder tests for the save guard: build the store on a `HeldDispatcher`, call `save()`, then call `save()` again while the first write is held, and assert one write and one `Saved`. Do this for the editor and the confirmation, including after the replace confirmation.
+- [ ] `AppShellUiTest`: wrap `App` in a test `LifecycleOwner`, move it to `CREATED`, move the fake clock into the next month, move it back to `STARTED`, and assert that the past month's rules are deleted and the title shows the new month. Also test the midnight refresh at the shell level by advancing the main clock 60 s while it stays `STARTED`.
+- [ ] `RouteTextTest`: round-trips of the special strings, Cyrillic and emoji.
+- [ ] Run the gates. They must pass before Task 4.
+
+### Task 4: Android instrumented test harness and Android navigation tests (items 5, 9, 10 on Android)
+
+**Files:**
+- Modify: `androidApp/build.gradle.kts`, `gradle/libs.versions.toml`
+- Create: `androidApp/src/androidTest/kotlin/ws/karmanov/mycashback/NavigationTest.kt`, `androidApp/src/androidTest/kotlin/ws/karmanov/mycashback/TestContainers.kt`
+- Create: `tools/android/connected-api26.sh`
+
+- [ ] Add `testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"` and the test-only dependencies listed in Context, including `androidTestImplementation(libs.sqldelight.android.driver)`, because `:data` keeps the driver as `implementation` and `AndroidSqliteDriver` is otherwise not visible to `androidApp/src/androidTest`. Tests build an `AppContainer` on an in-memory store (`createCashbackStore(openDriver = { AndroidSqliteDriver(schema, context, null) }, …)`) and a `FakeClock`-like clock. `:data`'s own dependency declarations do not change.
+- [ ] Write `tools/android/connected-api26.sh` as described in Development Approach: it resolves the AVD whose directory is `Medium_Phone_2.avd` (or `API26_AVD`), boots it, waits for `sys.boot_completed`, asserts `ro.build.version.sdk` is `26` on that serial and only then runs `connectedDebugAndroidTest` with `ANDROID_SERIAL` set. It exits non-zero if the AVD is not found, does not boot or reports another API level.
+- [ ] Write `NavigationTest` with `runComposeUiTest`:
+  - system back (`Espresso.pressBack` / `onBackPressedDispatcher.onBackPressed()`) on a dirty editor and on a dirty confirmation (fed through `PendingImports`) shows the discard dialog;
+  - a double click on a bank row pushes one screen;
+  - banks named `null` and `50%/#1?` round-trip into the editor;
+  - `ActivityScenario.moveToState(CREATED → RESUMED)` with a moved clock runs the cleanup.
+- [ ] Run the gates plus `tools/android/connected-api26.sh` (the API 26 AVD `Medium_Phone_2.avd`, SDK asserted to be 26). They must pass before Task 5.
+
+### Task 5: Shared OCR building blocks in `:core`
+
+**Files:**
+- Create: `core/src/commonMain/kotlin/ws/karmanov/mycashback/core/ocr/{PixelSource,LineBrightness,VerticalTiling,OcrPageBuilder}.kt`
+- Create: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/ocr/{LineBrightnessTest,LineBrightnessFixtureTest,VerticalTilingTest,OcrPageBuilderTest}.kt`
+- Create: `core/fixtures/real/{rows-dark,rows-selectable,tiles-2col}.pixels.json`
+- Modify: `tools/fixtures/fixturegen.swift`, `tools/fixtures/generate.sh`, `core/src/commonTest/.../parser/fixtures/FixtureFormatTest.kt`
+
+- [ ] `PixelSource`: `width`, `height`, and `readArgb(left, top, width, height, into: IntArray)` with 8-bit sRGB, row-major. Platforms only supply pixels.
+- [ ] `LineBrightness.measure(pixels, box): Double?` implements `docs/parser-input.md` exactly:
+  - the pixel rect uses floor/ceil and is clipped;
+  - `Y = 0.2126 R + 0.7152 G + 0.0722 B` on 0..1;
+  - the background is the median, the mean of the two middle values for an even count;
+  - the text pixels are the top `max(1, n / 5)` deviations, and the result is their mean;
+  - an empty rect gives null.
+
+  It reads the box region only, so memory is bounded by the box.
+- [ ] `VerticalTiling.plan(width, height)`:
+  - the whole image is one tile when `height ≤ 2.5 × width`;
+  - otherwise tiles are `2 × width` high, overlapping by `0.25 × width`, and each tile owns its band up to the middle of each overlap;
+  - `owns(tile, box)` keeps a box in the tile that owns the box's vertical centre, so a line in an overlap is reported once and a line cut by a tile edge is taken from the neighbour that holds it whole.
+- [ ] `OcrPageBuilder` converts engine output in original-image pixel rects (or quads, as their bounding rectangle) into an `OcrPage`: normalised top-left boxes clamped to [0, 1], invalid boxes dropped, confidence clamped, brightness from `LineBrightness`, and `imageWidth` and `imageHeight` of the oriented original.
+- [ ] Same-pixel brightness samples, exported by the fixture tool that wrote the committed brightness values:
+  - add a `pixels` mode to `fixturegen.swift` (and `tools/fixtures/generate.sh pixels`, which needs only Xcode, no Docker). It decodes each `core/fixtures/real/<shot>.jpg` exactly as `annotate` does (the same sRGB RGBA8 drawing), takes the committed boxes of `<shot>.vision.json` and `<shot>.paddle.json`, and writes `<shot>.pixels.json`;
+  - the boxes are chosen deterministically: the first and the last line of each engine's fixture, so 4 boxes per screenshot and 12 in total, covering the dark theme, the light theme and the dimmed rows of `rows-selectable`;
+  - each sample holds the engine, the line index, the normalised box as committed, the image size, the crop origin and size (the floor/ceil pixel rect of the box, clipped), and the crop's RGB bytes as base64, row-major;
+  - `FixtureFormatTest` treats `.pixels.json` as its own fixture kind: it is not parsed as a parser input, and each sample is checked for a crop size that matches its box and a byte count of `3 × width × height`.
+- [ ] Tests:
+  - brightness on synthetic pixel arrays: odd and even counts, `k` for small `n`, rounding of the box outwards, clipping, an empty box, a dark and a light theme;
+  - `LineBrightnessFixtureTest` (common, runs on every target in `allTests`): for every sample it builds a `PixelSource` that serves the crop at its origin inside an image of the original size, measures the committed box with `LineBrightness.measure`, and compares the result with the `brightness` of that line in the committed `<shot>.<engine>.json` within **0.0001** (the fixture values are rounded to 4 decimals; the pixels are identical, so any larger difference is a formula error). The maximum deviation is printed;
+  - tiling: a normal screenshot gives one tile, 1300×6000 gives several tiles with full coverage, and the ownership rule holds for lines in an overlap;
+  - page building: quad to rect, normalisation, dropped invalid boxes.
+- [ ] Run the gates. They must pass before Task 6.
+
+### Task 6: Expected real-import entries as fixture data
+
+**Files:**
+- Create: `core/fixtures/real/{rows-dark,rows-selectable,tiles-2col}.import.json`
+- Modify: `core/src/commonTest/.../importing/RealImportTest.kt`, `core/src/commonTest/.../parser/fixtures/{FixtureFormatTest,FixtureModel}.kt`, `shared/build.gradle.kts` (embed pattern), `buildSrc/src/main/kotlin/GenerateTestFixtures.kt`, `docs/parser-input.md`
+
+- [ ] Move the expected `CashbackImport.entries` rows of the three real screenshots from `RealImportTest` into `<shot>.import.json`. Each entry has: `categoryId` (null for unknown), `key` (for unknown entries, e.g. "туту отели"), `percent`, `upTo`, `selected`, `baseRate`, `match`, in the expected order. No expectation changes.
+- [ ] `RealImportTest` reads these files, still checks both engines and keeps its other assertions. `FixtureFormatTest` accepts and validates the new suffix.
+- [ ] Extend `GenerateTestFixtures` with an optional `binaryFixtures` collection, embedded base64-chunked as `EmbeddedFixtures.binaries: Map<String, ByteArray>`. `:shared` embeds `real/*.jpg` and `real/*.import.json` for the iOS device tests.
+- [ ] Add a small common test helper in `:shared` commonTest that compares a full `List<ImportedEntry>` with an `.import.json` the way `RealImportTest` does: known categories by id, unknown ones by `categoryKey`, no missing and no extra entries, in order. A unit test checks it against the paddle and vision fixture pages.
+- [ ] Run the gates. They must pass before Task 7.
+
+### Task 7: Screenshot source contract and the import session (common)
+
+**Files:**
+- Modify: `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/importing/ScreenshotSource.kt`
+- Create: `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/importing/{ImportSession,ScreenshotInbox,ImportDialogs}.kt`
+- Delete: `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/importing/ImportLauncher.kt` (replaced)
+- Modify: `ui/app/{AppContainer,AppNavigation}.kt`, `ui/overview/*`, `ui/common/UiMessage.kt`, `ui/app/Messages.kt`, `strings.xml`
+- Modify: `shared/src/commonTest/.../importing/{FakeScreenshotSource,ImportEndToEndTest}.kt`; Create: `ImportSessionTest.kt`, `ScreenshotInboxTest.kt`
+
+- [ ] New contract. Delivered imports need the same recognition and progress path as picks, so the delivered flow carries screenshot handles instead of pages:
+  ```kotlin
+  interface Screenshot // an opaque platform handle
+  interface ScreenshotSource {
+      suspend fun pickScreenshots(limit: Int): PickResult // Picked(list) | Cancelled
+      suspend fun recognise(screenshot: Screenshot): RecognitionResult // Page(OcrPage) | Failed(ScreenshotFailure)
+      val delivered: Flow<List<Screenshot>> // empty until the share-target stage
+  }
+  ```
+  `ScreenshotFailure` keeps `IMAGE_UNREADABLE` and `RECOGNITION_FAILED`.
+- [ ] `ScreenshotInbox` is a hot, buffered stream with no replay and `offer(list)`. Both platform sources expose it as `delivered`. In this stage nothing offers to it, so the share-target stage only adds a producer.
+- [ ] `ImportSession(source, pendingImports, scope)` lives in `AppContainer`, scoped to the process, so it survives Android Activity recreation. It replaces `ImportLauncher`.
+  - Its states: `Idle`, `Picking`, `TooMany(selected, limit)`, `Recognising(index, total)` and `Finished(outcome, prefill)`.
+  - `pick(prefill)` runs only from `Idle`.
+  - A result above `MAX_SCREENSHOTS = 10` becomes `TooMany` before any `recognise` call. `pickAgain()` re-opens the picker, and `cancel()` returns to `Idle`.
+  - The screenshots are recognised one by one with progress.
+  - `cancel()` during recognition cancels the job and returns to `Idle`, with no outcome and no pending import.
+  - A failure maps to `Failed(UiMessage.ScreenshotFailed(reason))`, and an unexpected exception maps to `RECOGNITION_FAILED`.
+  - Empty entries map to `NothingRecognised`, and otherwise `Confirm(importId)`.
+  - `consume()` is called once navigation has acted.
+  - Delivered lists go through the same path, queued while another import runs.
+- [ ] UI at the navigation root:
+  - a modal progress dialog with "Распознаём скриншот {i} из {n}", a progress indicator and "Отмена"; system back and the iOS back dispatch cancel too;
+  - the too-many dialog ("Можно выбрать не больше {limit} скриншотов. Выбрано: {n}.", "Выбрать снова" and "Отмена");
+  - the existing "Ничего не распознано" dialog with "Ввести вручную".
+
+  `Finished(Confirm)` navigates through `navigateFrom`. Cancelling or leaving returns to the screen the user was on.
+- [ ] `FakeScreenshotSource`: a queue of pick results and per-screenshot results that can each be held on a `CompletableDeferred`, plus a recorded list of `recognise` calls. The apps still pass `null`, so the entry point stays hidden.
+- [ ] `ImportSessionTest`:
+  - progress for 3 screenshots;
+  - cancel during the second one: no further `recognise` call and no confirmation;
+  - `IMAGE_UNREADABLE`, `RECOGNITION_FAILED` and a thrown exception;
+  - an empty parse result;
+  - a multi-screenshot import from the real fixture pages gives the combined entries;
+  - 11 screenshots from a "fallback picker that ignores the limit" give `TooMany` with zero `recognise` calls, then `pickAgain` with 3 succeeds;
+  - a cancelled picker;
+  - a delivered list.
+- [ ] `ScreenshotInboxTest`: buffering before collection, and no replay to a later collector. Update `ImportEndToEndTest` and the iOS UI tests that used `ImportLauncher`.
+- [ ] Run the gates. They must pass before Task 8.
+
+### Task 8: Android model files, licences, ABIs and ONNX Runtime
+
+**Files:**
+- Create: `tools/models/fetch-paddle-models.sh`, `androidApp/ocr-models.lock`, `androidApp/src/main/assets/ocr/{PP-OCRv6_det_small.onnx,cyrillic_PP-OCRv5_rec_mobile.onnx}`, `THIRD_PARTY_NOTICES.md`, `androidApp/src/main/assets/licenses/third_party_notices.txt`, `tools/fixtures/paddle/no_cls_check.py`
+- Create: `buildSrc/src/main/kotlin/OcrModelLock.kt`, `buildSrc/src/test/kotlin/OcrModelLockTest.kt`
+- Modify: `androidApp/build.gradle.kts`, `gradle/libs.versions.toml`, `buildSrc/build.gradle.kts`
+
+- [ ] Before any change, build `:androidApp:assembleDebug` and `:androidApp:assembleRelease` on the current tree and record the APK sizes (the "before" numbers).
+- [ ] Write the fetch script. It downloads the two files from the pinned URLs and verifies SHA-256 and size against `ocr-models.lock`. It is a developer tool, run once; the files are then committed.
+- [ ] Add the `verifyOcrModels` task (it checks the checksums, offline), make `preBuild` depend on it, and add `androidResources { noCompress += "onnx" }`. The lock-file parser and the checksum check are plain Kotlin in `buildSrc/src/main/kotlin/OcrModelLock.kt`, used by the task.
+- [ ] Add the `onnxruntime-android` dependency.
+- [ ] ABIs: `defaultConfig.ndk.abiFilters` holds `arm64-v8a` and `armeabi-v7a`, and the `debug` build type adds `x86_64`.
+- [ ] Notices: the Apache-2.0 text and attribution for the PaddleOCR models (PaddlePaddle) and the RapidOCR ONNX conversion (RapidAI), and the MIT text for ONNX Runtime. Packaged as an APK asset.
+- [ ] Reference check: run `no_cls_check.py` in the existing image (`docker run --network none -v …:ro --entrypoint python my-cashback-fixtures-paddle …`). It runs the reference with `use_cls=False` on the three screenshots and diffs its lines against the committed `paddle` fixtures. Record the result for `docs/ocr.md`.
+- [ ] Add `verifyManifestPermissions`: it fails when the merged release manifest has any `<uses-permission>`, and is wired into `:androidApp:check`.
+- [ ] Lock-file parser test in `buildSrc/src/test/kotlin/OcrModelLockTest.kt` (a test in `androidApp/src/test` cannot see `buildSrc` classes): add `testImplementation(kotlin("test"))` and `tasks.test { useJUnitPlatform() }` to `buildSrc/build.gradle.kts`; cover a valid lock, a missing field, a bad checksum format, a size mismatch and a checksum mismatch on a temporary file.
+- [ ] Run the gates, `./gradlew -p buildSrc test` and `verifyOcrModels`. Confirm that the release APK contains only the two ABIs (`unzip -l`). They must pass before Task 9.
+
+### Task 9: Android ONNX recognition pipeline
+
+**Files:**
+- Create: `androidApp/src/main/kotlin/ws/karmanov/mycashback/ocr/{ImageDecoding,BitmapPixels,PaddleDetector,DbPostProcess,PaddleRecognizer,CtcDecoder,PaddleOcrEngine}.kt`
+- Create: `androidApp/src/test/kotlin/ws/karmanov/mycashback/ocr/{DbPostProcessTest,CtcDecoderTest,ImageDecodingTest}.kt`
+- Create: `androidApp/src/androidTest/kotlin/ws/karmanov/mycashback/ocr/{PaddleImportTest,PaddleBrightnessTest,PaddleEngineTest}.kt`; androidTest assets synced from `core/fixtures/real/*.{jpg,import.json,paddle.json,pixels.json}`
+
+- [ ] Decoding:
+  - read the stream from the `ContentResolver` (no copy to app storage) and read the orientation with the platform `android.media.ExifInterface(InputStream)`, available since API 24, so no new dependency;
+  - decode with `BitmapFactory`, `inPreferredColorSpace = SRGB` and `ARGB_8888`, using an `inSampleSize` that keeps at most 8.4 MP (1300×6000 decodes at full size);
+  - apply the EXIF rotation or flip;
+  - report the original oriented size;
+  - a decode failure becomes `IMAGE_UNREADABLE`.
+- [ ] Detection, mirroring rapidocr 3.10.1:
+  - the image is split by `VerticalTiling`, and each tile is resized as the reference resizes a whole image: longest side ≤ 2000, then shortest side ≥ 736, each side rounded to a multiple of 32;
+  - channels go in BGR order, normalised as `(x / 255 − 0.5) / 0.5`, in NCHW layout;
+  - DB post-processing in pure Kotlin: threshold 0.3, a 2×2 dilation, connected components → axis-aligned boxes, the mean probability score ≥ 0.5 (`box_thresh`), unclip ratio 1.6 (distance = area × 1.6 / perimeter), the minimum side 3 before and 5 after unclip, at most 1000 candidates;
+  - boxes are mapped back to original pixels and kept by tile ownership.
+- [ ] Recognition:
+  - crops are axis-aligned;
+  - batches of 6 are sorted by aspect ratio; each crop is 48 px high, the width is `48 × max(320/48, max ratio in the batch)`, and the crop is resized to `min(width, ceil(48 × ratio))` and zero-padded on the right, BGR, normalised like detection;
+  - CTC greedy decoding uses the metadata `character` list (blank at 0, a space appended);
+  - the confidence is the mean of the kept character probabilities, and lines under 0.5 (`text_score`) or empty are dropped.
+- [ ] Assembly goes through `OcrPageBuilder` with `BitmapPixels` for brightness. Lines keep the engine output order: boxes sorted top-to-bottom, then left-to-right.
+- [ ] `PaddleOcrEngine`:
+  - the sessions are created lazily on the first `recognise` under a `Mutex`, reused, and released by `release()`, which is deferred while a recognition runs;
+  - it runs on `Dispatchers.Default`, with `ensureActive()` between tiles and batches, and `RunOptions.setTerminate(true)` on cancellation;
+  - any exception from ONNX Runtime becomes `RECOGNITION_FAILED`.
+- [ ] JVM unit tests:
+  - DB post-processing on hand-made probability maps: threshold, unclip, minimum size and score filters;
+  - CTC on hand-made logits: repeats, blanks and confidence;
+  - sample-size and orientation matrix math.
+- [ ] Instrumented tests on API 26:
+  - `PaddleImportTest`: each real screenshot through the real engine and `CashbackImport.entries`, compared in full with `<shot>.import.json`; timing per screenshot is logged and recorded;
+  - an EXIF-rotated copy, written to the test's cache dir, gives the same entries;
+  - `rows-selectable` stacked 5 times (797×6400) gives each line 5 times with boxes matching the single run at IoU ≥ 0.7, with no out-of-memory error;
+  - random bytes give `IMAGE_UNREADABLE`;
+  - a corrupt model gives `RECOGNITION_FAILED`;
+  - cancellation stops the run;
+  - `PaddleEngineTest`: lazy creation, reuse, release, and recreation after release;
+  - `PaddleBrightnessTest` (the Android decoding check, separate from the shared same-pixel regression of Task 5): brightness from `BitmapFactory` pixels against the fixture values, within 0.02 (a different JPEG decoder from the fixture tool), with the maximum deviation logged. It also measures the `<shot>.pixels.json` crops through `BitmapPixels` built from those exact bytes and expects the Task 5 tolerance of 0.0001, so a difference is attributed to decoding and not to the pixel plumbing.
+- [ ] If an expected entry is not reached, stop and record it in `docs/ocr.md` and in this plan, with the raw Android lines. Apply only a strictly needed parser fix, with a fixture test.
+- [ ] Run the gates, the unit tests and the instrumented tests (`tools/android/connected-api26.sh`). They must pass before Task 10.
+
+### Task 10: Android picker, source and wiring
+
+**Files:**
+- Create: `androidApp/src/main/kotlin/ws/karmanov/mycashback/ocr/{ActivityPickerBridge,AndroidScreenshotSource,MemoryPressure}.kt`
+- Modify: `MainActivity.kt`, `MyCashbackApplication.kt`, `androidApp/src/main/AndroidManifest.xml`, `PaddleOcrEngine.kt` (read-only state for tests)
+- Create: `androidApp/src/test/kotlin/ws/karmanov/mycashback/ocr/MemoryPressureTest.kt`
+- Create: `androidApp/src/androidTest/kotlin/ws/karmanov/mycashback/ocr/{PickerBridgeTest,AndroidImportFlowTest,MemoryReleaseTest}.kt`
+
+- [ ] `ActivityPickerBridge` is process-scoped.
+  - `MainActivity` registers `PickMultipleVisualMedia(MAX_SCREENSHOTS)` in `onCreate` and attaches the launcher, then detaches it on destroy.
+  - `pick(limit)` launches `PickVisualMediaRequest(ImageOnly)` and suspends on a process-level `CompletableDeferred`, so a result that arrives after Activity recreation still completes it.
+  - An empty result means `Cancelled`.
+- [ ] Add the documented Photo Picker backport entry (`com.google.android.gms.metadata.ModuleDependencies` service with `photopicker_activity:0:required`) for API 26–29. Without it the contract falls back to `ACTION_OPEN_DOCUMENT`, which ignores the maximum; the common check covers that.
+- [ ] `AndroidScreenshotSource(bridge, engine, contentResolver, inbox)`: a `Screenshot` wraps a content `Uri`, and nothing is persisted. `MyCashbackApplication` passes it to the container.
+- [ ] Memory pressure:
+  - `MemoryPressure.shouldRelease(level)` is true for `TRIM_MEMORY_RUNNING_LOW`, `TRIM_MEMORY_RUNNING_CRITICAL` and every level at or above `TRIM_MEMORY_BACKGROUND`; it is false for `TRIM_MEMORY_RUNNING_MODERATE` and `TRIM_MEMORY_UI_HIDDEN`;
+  - `MyCashbackApplication.onTrimMemory(level)` calls `engine.release()` when it is true, and `onLowMemory()` always calls it;
+  - the release stays deferred while a recognition is active: the sessions are closed when the running recognition finishes, never under it;
+  - `PaddleOcrEngine` exposes read-only `isLoaded` and `activeRecognitions` for the tests.
+- [ ] Tests:
+  - `MemoryPressureTest` (JVM): every `TRIM_MEMORY_*` constant against `shouldRelease`;
+  - `MemoryReleaseTest` (instrumented, through the application wiring): get the `MyCashbackApplication` instance and its container's engine; recognise a real screenshot so `isLoaded` is true; call `onTrimMemory(TRIM_MEMORY_RUNNING_LOW)` and assert `isLoaded` is false; recognise again and assert `isLoaded` is true and the entries still match `<shot>.import.json` (lazy recreation); repeat with `TRIM_MEMORY_RUNNING_CRITICAL`, `TRIM_MEMORY_BACKGROUND` and `onLowMemory()`; `TRIM_MEMORY_RUNNING_MODERATE` leaves `isLoaded` true; a notification sent while the stacked 797×6400 image is being recognised (`activeRecognitions = 1`) leaves `isLoaded` true until that recognition completes with correct lines, after which `isLoaded` is false;
+  - `PickerBridgeTest`: a result delivered to a re-registered launcher completes the pending pick, and a cancelled pick gives `Cancelled`;
+  - `AndroidImportFlowTest` (Compose UI with a source whose picker is stubbed to return the androidTest asset URIs of a real screenshot): "Добавить" offers "Из скриншотов", progress is shown, the confirmation lists the entries, and the app's files and cache dirs gain no files;
+  - `verifyManifestPermissions` passes.
+- [ ] Run the gates and the instrumented tests (`tools/android/connected-api26.sh`). They must pass before Task 11.
+
+### Task 11: iOS Vision source, picker and wiring
+
+**Files:**
+- Create: `shared/src/iosMain/kotlin/ws/karmanov/mycashback/ui/importing/ios/{CgImagePixels,VisionRecognizer,PhotoPicker,IosScreenshotSource}.kt`
+- Modify: `shared/src/iosMain/kotlin/ws/karmanov/mycashback/ui/MainViewController.kt`, `shared/build.gradle.kts` (linker options for Vision and PhotosUI on the test binaries), `iosApp/iosApp.xcodeproj/project.pbxproj` (`OTHER_LDFLAGS`: `-framework Vision -framework PhotosUI`)
+- Create: `shared/src/iosTest/kotlin/ws/karmanov/mycashback/ui/importing/ios/{VisionImportTest,VisionBrightnessTest}.kt`
+
+- [ ] Decoding: `CGImageSourceCreateThumbnailAtIndex` with `CreateThumbnailWithTransform` (applies the orientation) and `ThumbnailMaxPixelSize` set to the longest side, capped so the decoded image stays ≤ 8.4 MP. It is drawn into an sRGB RGBA8 context exactly as `fixturegen` does, and `CgImagePixels` supplies the pixels. Unreadable data gives `IMAGE_UNREADABLE`.
+- [ ] `VisionRecognizer`:
+  - the settings from Overview; each `VerticalTiling` tile is a cropped `CGImage`;
+  - `perform` runs on a background queue inside `suspendCancellableCoroutine`, with `request.cancel()` on cancellation;
+  - boxes are converted from Vision's bottom-left origin per tile to the original pixels, then built through `OcrPageBuilder`;
+  - an error gives `RECOGNITION_FAILED`.
+- [ ] `PhotoPicker`: `PHPickerViewController` with `PHPickerConfiguration()` (no photo library, so no permission and no Info.plist key), `selectionLimit = limit` and `filter = imagesFilter`, presented from the hosting view controller. Results are `NSItemProvider` handles, loaded with `loadDataRepresentation` into memory (no file copy).
+- [ ] `createIosAppContainer` passes an `IosScreenshotSource`, and `MainViewController` gives it the presenting controller.
+- [ ] Tests on the simulator:
+  - `VisionImportTest`: each real screenshot (embedded bytes) through the real Vision pipeline and `CashbackImport.entries`, compared in full with `<shot>.import.json`; timing is logged;
+  - an orientation-tagged copy written with `CGImageDestination` gives the same entries;
+  - a 5× stacked `rows-selectable` gives repeated lines;
+  - garbage bytes give `IMAGE_UNREADABLE`;
+  - `VisionBrightnessTest` (the iOS decoding check, separate from the shared same-pixel regression of Task 5, which also runs on the iOS targets through `allTests`): brightness through the app's own decoding and `CgImagePixels` on the fixture boxes of both engines' fixtures matches the committed values within 0.001.
+  - Measure language correction off and on, and record both.
+- [ ] Build the iOS app with `xcodebuild` into `build/ios.noindex`. Check that `Info.plist` has no new usage-description keys.
+- [ ] Run the gates. They must pass before Task 12.
+
+### Task 12: Verify acceptance criteria
+
+- [ ] Run `./gradlew allTests :androidApp:assembleDebug :androidApp:assembleRelease :androidApp:lintDebug :androidApp:testDebugUnitTest :androidApp:check :data:verifySqlDelightMigration` and `./gradlew -p buildSrc test`.
+- [ ] Run `tools/android/connected-api26.sh`: it boots the API 26 AVD `Medium_Phone_2.avd`, asserts `ro.build.version.sdk` is `26` and runs `:androidApp:connectedDebugAndroidTest` on that serial only.
+- [ ] Run `./gradlew :shared:iosSimulatorArm64Test --tests '*Vision*'` and the iOS simulator app build.
+- [ ] Record the APK sizes after the change (debug and release) and the per-ABI split from `unzip -l` of `lib/*`.
+- [ ] Check that the merged manifest has no permissions, that the release APK has only the two ABIs, and that the dependency tree (`:androidApp:dependencies`) has no network, analytics or crash-reporting libraries.
+- [ ] Check the coverage of the new common code (`:core` ocr, `ImportSession`) at 80% or more by test cases.
+
+### Task 13: Update documentation
+
+- [ ] Write `docs/ocr.md`:
+  - the engines and their settings;
+  - the reference identification, with the model table (name, URL, SHA-256, size, licence) and how the files enter the repo (`fetch-paddle-models.sh`, `ocr-models.lock`, `verifyOcrModels`);
+  - the result of the no-classifier check;
+  - pre- and post-processing on both platforms, tiling and the decode limits;
+  - brightness and its tolerances (0.0001 on the shared same-pixel samples, 0.02 for Android decoding, 0.001 for iOS decoding);
+  - measured accuracy, any unreached entries, and timing per screenshot on the emulator and the simulator, with an explanation of anything over 10 s;
+  - APK sizes before and after, by ABI;
+  - how to run the OCR tests, including `tools/android/connected-api26.sh`, the API 26 AVD it selects and the commands to create an equivalent one.
+- [ ] Update `docs/ui.md`: the new source contract, `ImportSession`, progress and cancel, the too-many limit, the replace confirmation, the save blockers, the duplicate markers, recovering reads, `navigateFrom`, `RouteText`, the bank month, the midnight refresh, and the Android instrumented tests.
+- [ ] Update `docs/parser-input.md`: the `.import.json` fixtures, the `.pixels.json` samples and how `fixturegen pixels` writes them, and the shared `LineBrightness`.
+- [ ] Update `README.md`: the import feature, the test commands (the emulator and the simulator), and the third-party notices.
+
+## Post-Completion
+
+- Manual acceptance on the API 26 emulator and the iOS simulator:
+  - tap import and pick each of the three real screenshots, one bank at a time;
+  - check the categories and percentages;
+  - check that the dimmed rows of `rows-selectable` arrive unchecked;
+  - save and see them on the overview.
+- On Android 13 or later, check that the Photo Picker is used. On API 26, check the fallback picker with a selection of more than 10 images.
