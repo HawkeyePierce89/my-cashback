@@ -4,13 +4,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import ws.karmanov.mycashback.data.Bank
 import ws.karmanov.mycashback.data.CashbackStore
 import ws.karmanov.mycashback.ui.common.UiMessage
+import ws.karmanov.mycashback.ui.common.recoverReads
 
 /**
  * What the banks list shows.
@@ -27,7 +27,7 @@ data class BanksState(
 
 /**
  * The state of the banks list. A store failure sets [BanksState.message] to
- * [UiMessage.StorageFailure] instead of crashing.
+ * [UiMessage.StorageFailure] instead of crashing, and the list is read again after a backoff.
  */
 class BanksHolder(store: CashbackStore, scope: CoroutineScope) {
     private val _state = MutableStateFlow(BanksState())
@@ -37,8 +37,8 @@ class BanksHolder(store: CashbackStore, scope: CoroutineScope) {
 
     init {
         store.banks()
+            .recoverReads { _state.update { it.copy(message = UiMessage.StorageFailure) } }
             .onEach { banks -> _state.update { it.copy(banks = banks, loaded = true) } }
-            .catch { _state.update { it.copy(message = UiMessage.StorageFailure) } }
             .launchIn(scope)
     }
 

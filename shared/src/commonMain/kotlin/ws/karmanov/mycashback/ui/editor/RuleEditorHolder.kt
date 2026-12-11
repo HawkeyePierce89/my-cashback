@@ -62,6 +62,7 @@ sealed interface RuleEditorEvent {
  *   and category), shown as a notice before saving; null when there is none.
  * @property originalGone the edited rule no longer exists (deleted by the past-month cleanup or
  *   elsewhere); saving is blocked and "save as new" is offered.
+ * @property showErrors a save was tapped while something blocked it, so every blocker is shown inline.
  * @property dirty some input differs from the initial (prefilled or preloaded) values.
  * @property confirmLeave the user asked to leave with changes; the discard dialog is shown.
  * @property saving a save is running.
@@ -77,6 +78,7 @@ data class RuleEditorState(
     val upTo: Boolean,
     val replaces: StoredRule? = null,
     val originalGone: Boolean = false,
+    val showErrors: Boolean = false,
     val dirty: Boolean = false,
     val confirmLeave: Boolean = false,
     val saving: Boolean = false,
@@ -86,6 +88,15 @@ data class RuleEditorState(
     val canSave: Boolean
         get() = !loading && !saving && !originalGone && !bank.isBlank && month.selected != null &&
             category.choice != null && percent.percent != null
+
+    /** The blank bank name is shown as an error. */
+    val bankError: Boolean get() = showErrors && bank.isBlank
+
+    /** The missing month is shown as an error; an expired month keeps its own message instead. */
+    val monthError: Boolean get() = showErrors && month.selected == null && !month.monthExpired
+
+    /** The missing category is shown as an error under the category button. */
+    val categoryError: Boolean get() = showErrors && category.choice == null
 }
 
 /**
@@ -95,7 +106,9 @@ data class RuleEditorState(
  *   month counts as picked by hand). Otherwise it edits rule [ruleId], preloaded through
  *   [CashbackStore.rule]; the month default is not applied to an edit.
  * - A save calls [CashbackStore.saveManualRule] for a new rule and [CashbackStore.replaceRule] for an
- *   edit, and emits [RuleEditorEvent.Saved] on success.
+ *   edit, and emits [RuleEditorEvent.Saved] on success. The save button is never disabled except
+ *   while a save runs; a save that something blocks sets [RuleEditorState.showErrors], which reveals
+ *   every blocker inline.
  * - Every back path calls [requestLeave]; [RuleEditorEvent.Leave] is emitted only when nothing was
  *   changed or after [confirmLeave].
  * - When the current month moves, an expired month is cleared and must be picked again (see
@@ -135,6 +148,7 @@ class RuleEditorHolder(
         val baseline: Inputs,
         val replaces: StoredRule? = null,
         val originalGone: Boolean = false,
+        val showErrors: Boolean = false,
         val confirmLeave: Boolean = false,
         val saving: Boolean = false,
         val message: UiMessage? = null,
@@ -223,14 +237,17 @@ class RuleEditorHolder(
     }
 
     /**
-     * Saves the rule when [RuleEditorState.canSave]. Otherwise it only reveals the percent error, so
-     * an untouched empty percent field shows why nothing happened.
+     * Saves the rule when [RuleEditorState.canSave]. Otherwise it sets [RuleEditorState.showErrors]
+     * and reveals the percent error, so every blocker shows why nothing happened. Ignored while a
+     * save runs.
      */
     fun save() {
-        if (outcome.value != null) return
+        if (outcome.value != null || form.value.saving) return
         val current = snapshot()
         if (!current.canSave) {
-            if (!current.loading) form.update { it.copy(percent = it.percent.copy(edited = true)) }
+            if (!current.loading) {
+                form.update { it.copy(showErrors = true, percent = it.percent.copy(edited = true)) }
+            }
             return
         }
         form.update { it.copy(saving = true) }
@@ -409,6 +426,7 @@ class RuleEditorHolder(
             upTo = form.upTo,
             replaces = form.replaces,
             originalGone = form.originalGone,
+            showErrors = form.showErrors,
             dirty = !form.loading && inputs != form.baseline,
             confirmLeave = form.confirmLeave,
             saving = form.saving,

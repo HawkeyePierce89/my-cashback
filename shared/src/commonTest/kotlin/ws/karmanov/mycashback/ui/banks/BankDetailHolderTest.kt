@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -49,10 +50,11 @@ class BankDetailHolderTest {
         store: CashbackStore,
         bankId: BankId,
         date: LocalDate = LocalDate(2026, 12, 11),
+        month: YearMonth? = null,
     ): Fixture {
         val clock = FakeClock(date)
         val session = AppSession(store, clock, backgroundScope)
-        val holder = BankDetailHolder(store, session, backgroundScope, bankId)
+        val holder = BankDetailHolder(store, session, backgroundScope, bankId, month)
         val events = mutableListOf<BankDetailEvent>()
         backgroundScope.launch { holder.events.toList(events) }
         runCurrent()
@@ -341,5 +343,80 @@ class BankDetailHolderTest {
         runCurrent()
         assertNull(f.state.rename)
         assertEquals("Альфа Банк", f.state.bank?.name)
+    }
+
+    @Test
+    fun startsOnTheNextMonthPassedIn() = runTest {
+        val store = testStore()
+        store.save("Альфа", december, "taxi")
+        store.save("Альфа", january, "fuel")
+        val f = fixture(store, store.bankId("Альфа"), month = january)
+
+        assertEquals(january, f.state.month)
+        assertEquals(MonthChoice.NEXT, f.state.monthChoice)
+        assertTrue(f.state.loaded)
+        assertEquals(listOf(CategoryDictionary.byId("fuel")!!.displayName), f.state.titles())
+    }
+
+    @Test
+    fun aMonthPassedInThatIsNotWritableStartsOnTheCurrentMonth() = runTest {
+        val store = testStore()
+        store.save("Альфа", december, "taxi")
+        val alfa = store.bankId("Альфа")
+
+        // A past month, a month too far ahead, and the next month without this bank's rules.
+        for (month in listOf(YearMonth(2026, 11), YearMonth(2027, 2), january)) {
+            val f = fixture(store, alfa, month = month)
+            assertEquals(december, f.state.month, "started with $month")
+            assertEquals(MonthChoice.CURRENT, f.state.monthChoice)
+        }
+    }
+
+    @Test
+    fun failedReadsReportOnceAndShowTheBankAgainAfterTheBackoff() = runTest {
+        lateinit var driver: FailingDriver
+        val store = testStore(openDriver = { FailingDriver(inMemoryDriver()).also { driver = it } })
+        store.save("Альфа", december, "taxi")
+        store.save("Альфа", january, "fuel")
+        val alfa = store.bankId("Альфа")
+        driver.failing = true
+        val f = fixture(store, alfa)
+        assertEquals(UiMessage.StorageFailure, f.state.message)
+        assertNull(f.state.bank)
+        f.holder.messageShown()
+
+        advanceTimeBy(1_000 + 2_000 + 1)
+        runCurrent()
+        assertNull(f.state.message, "one message per failure streak")
+
+        driver.failing = false
+        advanceTimeBy(4_000)
+        runCurrent()
+        assertNull(f.state.message)
+        assertEquals("Альфа", f.state.bank?.name)
+        assertTrue(f.state.loaded)
+        assertTrue(f.state.nextMonthAvailable)
+        assertEquals(listOf(CategoryDictionary.byId("taxi")!!.displayName), f.state.titles())
+    }
+
+    @Test
+    fun aFailedFirstMonthsReadKeepsTheNextMonthPassedIn() = runTest {
+        lateinit var driver: FailingDriver
+        val store = testStore(openDriver = { FailingDriver(inMemoryDriver()).also { driver = it } })
+        store.save("Альфа", december, "taxi")
+        store.save("Альфа", january, "fuel")
+        val alfa = store.bankId("Альфа")
+        driver.failing = true
+        val f = fixture(store, alfa, month = january)
+        assertEquals(december, f.state.month, "the months are unknown, so the current month is shown")
+        f.holder.messageShown()
+
+        driver.failing = false
+        advanceTimeBy(1_000 + 1)
+        runCurrent()
+        assertEquals(january, f.state.month, "the next month passed in is shown once its rules are read")
+        assertEquals(MonthChoice.NEXT, f.state.monthChoice)
+        assertTrue(f.state.loaded)
+        assertEquals(listOf(CategoryDictionary.byId("fuel")!!.displayName), f.state.titles())
     }
 }

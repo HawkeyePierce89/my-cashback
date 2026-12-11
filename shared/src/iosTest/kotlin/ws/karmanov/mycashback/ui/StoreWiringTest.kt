@@ -6,11 +6,12 @@ import kotlinx.coroutines.test.runTest
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
+import ws.karmanov.mycashback.ui.importing.ios.IosScreenshotSource
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -32,7 +33,7 @@ class StoreWiringTest {
     fun theContainerOpensTheDatabaseOnlyOnTheFirstRead() = runTest {
         val container = createIosAppContainer(directory)
         assertFalse(NSFileManager.defaultManager.fileExistsAtPath(directory), "the container must do no file-system work")
-        assertNull(container.screenshotSource, "the iOS app has no screenshot source in this stage")
+        assertIs<IosScreenshotSource>(container.screenshotSource, "the iOS app imports through Vision")
 
         assertEquals(emptyList(), container.store.banks().first())
 

@@ -6,6 +6,10 @@
 //   fixturegen annotate <image> <raw.json>
 //       Reads a raw OCR JSON document (from `vision` or from the PaddleOCR container), adds the
 //       brightness of every line and prints the final fixture JSON.
+//   fixturegen pixels <image> <vision.json> <paddle.json>
+//       Reads the committed fixtures of one screenshot and prints its brightness pixel samples
+//       (`<shot>.pixels.json`): for the first, the last and the dimmest line of each engine, the
+//       crop of the decoded sRGB pixels that the brightness of that line was measured on.
 //
 // Raw OCR JSON (intermediate, any key order, full precision):
 //   {"engine": "...", "image": {"width": W, "height": H},
@@ -128,11 +132,11 @@ func writeRawPage(_ page: RawPage) -> String {
 
 // MARK: - Brightness
 
-/// Luminance plane of an image in sRGB, Y = 0.2126 R + 0.7152 G + 0.0722 B with R, G, B on 0..1.
-struct LuminancePlane {
+/// The decoded image as 8-bit sRGB RGBA, the first row being the top row of the image.
+struct SRGBBitmap {
     let width: Int
     let height: Int
-    let values: [Double]
+    let rgba: [UInt8]
 
     init(image: CGImage) {
         let width = image.width
@@ -159,7 +163,37 @@ struct LuminancePlane {
             return true
         }
         if !drawn { fail("cannot create a bitmap context") }
-        // The bitmap's first row is the top row of the image.
+        self.rgba = pixels
+    }
+}
+
+/// The pixel rect of a normalised box: rounded outward to whole pixels and clipped to the image.
+/// `x0..<x1` and `y0..<y1`; nil when nothing is left.
+struct PixelRect {
+    let x0: Int
+    let y0: Int
+    let x1: Int
+    let y1: Int
+
+    init?(box: RawBox, width: Int, height: Int) {
+        x0 = max(0, Int((box.left * Double(width)).rounded(.down)))
+        x1 = min(width, Int((box.right * Double(width)).rounded(.up)))
+        y0 = max(0, Int((box.top * Double(height)).rounded(.down)))
+        y1 = min(height, Int((box.bottom * Double(height)).rounded(.up)))
+        guard x1 > x0, y1 > y0 else { return nil }
+    }
+}
+
+/// Luminance plane of an image in sRGB, Y = 0.2126 R + 0.7152 G + 0.0722 B with R, G, B on 0..1.
+struct LuminancePlane {
+    let width: Int
+    let height: Int
+    let values: [Double]
+
+    init(bitmap: SRGBBitmap) {
+        width = bitmap.width
+        height = bitmap.height
+        let pixels = bitmap.rgba
         var values = [Double](repeating: 0, count: width * height)
         for i in 0..<(width * height) {
             let r = Double(pixels[i * 4]) / 255
@@ -172,16 +206,12 @@ struct LuminancePlane {
 
     /// Brightness of a normalised box, as defined in docs/parser-input.md, or nil for an empty box.
     func brightness(of box: RawBox) -> Double? {
-        let x0 = max(0, Int((box.left * Double(width)).rounded(.down)))
-        let x1 = min(width, Int((box.right * Double(width)).rounded(.up)))
-        let y0 = max(0, Int((box.top * Double(height)).rounded(.down)))
-        let y1 = min(height, Int((box.bottom * Double(height)).rounded(.up)))
-        guard x1 > x0, y1 > y0 else { return nil }
+        guard let rect = PixelRect(box: box, width: width, height: height) else { return nil }
         var ys: [Double] = []
-        ys.reserveCapacity((x1 - x0) * (y1 - y0))
-        for y in y0..<y1 {
+        ys.reserveCapacity((rect.x1 - rect.x0) * (rect.y1 - rect.y0))
+        for y in rect.y0..<rect.y1 {
             let row = y * width
-            for x in x0..<x1 { ys.append(values[row + x]) }
+            for x in rect.x0..<rect.x1 { ys.append(values[row + x]) }
         }
         let sorted = ys.sorted()
         let n = sorted.count
@@ -230,7 +260,7 @@ func annotate(imagePath: String, rawPath: String) -> String {
     if page.width != image.width || page.height != image.height {
         fail("raw JSON size \(page.width)x\(page.height) does not match image \(image.width)x\(image.height)")
     }
-    let plane = LuminancePlane(image: image)
+    let plane = LuminancePlane(bitmap: SRGBBitmap(image: image))
     var entries: [String] = []
     for line in page.lines {
         // Engines may report boxes slightly outside the image; clamp, round, and skip anything
@@ -265,6 +295,79 @@ func annotate(imagePath: String, rawPath: String) -> String {
     return out
 }
 
+// MARK: - Pixel samples
+
+/// Indices of the sampled lines of one fixture: the first, the last and the dimmest (the first of
+/// equals), without repeats, in line order.
+func sampledLines(_ page: RawPage, brightness: [Double?]) -> [Int] {
+    guard !page.lines.isEmpty else { return [] }
+    var picked: Set<Int> = [0, page.lines.count - 1]
+    var dimmest: Int? = nil
+    for (index, value) in brightness.enumerated() {
+        guard let value = value else { continue }
+        if dimmest == nil || value < brightness[dimmest!]! { dimmest = index }
+    }
+    if let dimmest = dimmest { picked.insert(dimmest) }
+    return picked.sorted()
+}
+
+/// Reads the `brightness` of every line of a committed fixture, in line order.
+func readBrightness(_ path: String) -> [Double?] {
+    guard let data = FileManager.default.contents(atPath: path),
+          let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let lines = root["lines"] as? [[String: Any]]
+    else { fail("cannot read fixture \(path)") }
+    return lines.map { ($0["brightness"] as? NSNumber)?.doubleValue }
+}
+
+func pixelSamples(imagePath: String, fixturePaths: [String]) -> String {
+    let image = loadImage(imagePath)
+    let bitmap = SRGBBitmap(image: image)
+    var samples: [String] = []
+    for path in fixturePaths {
+        let page = readRawPage(path)
+        if page.width != image.width || page.height != image.height {
+            fail("\(path) size \(page.width)x\(page.height) does not match image \(image.width)x\(image.height)")
+        }
+        for index in sampledLines(page, brightness: readBrightness(path)) {
+            let line = page.lines[index]
+            // The committed values have four decimals; reparse their text so that the box is the exact
+            // double a JSON reader gets from the fixture, as `annotate` measured it.
+            let left = fixed4(line.box.left), top = fixed4(line.box.top)
+            let right = fixed4(line.box.right), bottom = fixed4(line.box.bottom)
+            let box = RawBox(left: Double(left)!, top: Double(top)!, right: Double(right)!, bottom: Double(bottom)!)
+            guard let rect = PixelRect(box: box, width: bitmap.width, height: bitmap.height) else {
+                fail("\(path) line \(index): empty pixel box")
+            }
+            var rgb: [UInt8] = []
+            rgb.reserveCapacity((rect.x1 - rect.x0) * (rect.y1 - rect.y0) * 3)
+            for y in rect.y0..<rect.y1 {
+                for x in rect.x0..<rect.x1 {
+                    let i = (y * bitmap.width + x) * 4
+                    rgb.append(bitmap.rgba[i])
+                    rgb.append(bitmap.rgba[i + 1])
+                    rgb.append(bitmap.rgba[i + 2])
+                }
+            }
+            samples.append(
+                """
+                    {
+                      "engine": \(jsonString(page.engine)),
+                      "line": \(index),
+                      "text": \(jsonString(line.text)),
+                      "box": {"left": \(left), "top": \(top), "right": \(right), "bottom": \(bottom)},
+                      "image": {"width": \(bitmap.width), "height": \(bitmap.height)},
+                      "crop": {"left": \(rect.x0), "top": \(rect.y0), "width": \(rect.x1 - rect.x0), "height": \(rect.y1 - rect.y0)},
+                      "rgb": "\(Data(rgb).base64EncodedString())"
+                    }
+                """
+            )
+        }
+    }
+    if samples.isEmpty { fail("no lines to sample for \(imagePath)") }
+    return "{\n  \"samples\": [\n" + samples.joined(separator: ",\n") + "\n  ]\n}\n"
+}
+
 // MARK: - Main
 
 let args = Array(CommandLine.arguments.dropFirst())
@@ -273,6 +376,8 @@ case "vision" where args.count == 2:
     print(writeRawPage(recogniseWithVision(imagePath: args[1])), terminator: "")
 case "annotate" where args.count == 3:
     print(annotate(imagePath: args[1], rawPath: args[2]), terminator: "")
+case "pixels" where args.count >= 3:
+    print(pixelSamples(imagePath: args[1], fixturePaths: Array(args.dropFirst(2))), terminator: "")
 default:
-    fail("usage: fixturegen vision <image> | fixturegen annotate <image> <raw.json>")
+    fail("usage: fixturegen vision <image> | fixturegen annotate <image> <raw.json> | fixturegen pixels <image> <fixture.json>...")
 }

@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -30,6 +29,7 @@ import ws.karmanov.mycashback.data.StoreResult
 import ws.karmanov.mycashback.data.StoredRule
 import ws.karmanov.mycashback.ui.app.AppSession
 import ws.karmanov.mycashback.ui.common.UiMessage
+import ws.karmanov.mycashback.ui.common.recoverReads
 import ws.karmanov.mycashback.ui.common.toUiMessage
 import ws.karmanov.mycashback.ui.overview.AddPrefill
 import ws.karmanov.mycashback.ui.overview.MonthChoice
@@ -93,13 +93,19 @@ sealed interface BankDetailEvent {
  * past it.
  *
  * The screen closes ([BankDetailEvent.Closed]) after a confirmed delete and whenever the bank
- * disappears. Store failures never crash: they set [BankDetailState.message].
+ * disappears. Store failures never crash: they set [BankDetailState.message], once per failure
+ * streak, and every read is subscribed again after a backoff ([recoverReads]).
+ *
+ * @param month the month to start on, such as the overview's shown month. It is used when it is
+ *   the month after the current one and this bank has rules in it; otherwise the screen starts on
+ *   the current month.
  */
 class BankDetailHolder(
     private val store: CashbackStore,
     private val session: AppSession,
     private val scope: CoroutineScope,
     private val bankId: BankId,
+    month: YearMonth? = null,
 ) {
     private val _state = MutableStateFlow(
         session.currentMonth.value.let { BankDetailState(month = it, currentMonth = it) },
@@ -117,15 +123,15 @@ class BankDetailHolder(
     val events: Flow<BankDetailEvent> = outcome.filterNotNull()
 
     /** The month the user picked; null follows the current month. */
-    private val selectedMonth = MutableStateFlow<YearMonth?>(null)
+    private val selectedMonth = MutableStateFlow(month?.takeIf { it == session.currentMonth.value.plusMonth() })
 
     /** The shown month as last resolved, null before the first resolution. */
     private val shownMonth = MutableStateFlow<YearMonth?>(null)
 
     init {
         store.bank(bankId)
+            .recoverReads(onFailure = ::reportFailure)
             .onEach { bank -> if (bank == null) close() else _state.update { it.copy(bank = bank) } }
-            .catch { reportFailure() }
             .launchIn(scope)
         resolveShownMonth().launchIn(scope)
         rulesOfShownMonth().launchIn(scope)
@@ -221,19 +227,20 @@ class BankDetailHolder(
     private fun resolveShownMonth(): Flow<Unit> {
         val availability = session.currentMonth.flatMapLatest { current ->
             store.monthsWithRulesFlow(current, bankId)
+                .map<Set<YearMonth>, Set<YearMonth>?> { it }
+                // A failed first read still resolves the shown month, so the bank's rules are read;
+                // null marks the months as unknown rather than empty.
+                .recoverReads(fallback = { null }, onFailure = ::reportFailure)
                 .map { months -> current to months }
-                // A failed read still resolves the shown month, so the bank's rules are read.
-                .catch {
-                    reportFailure()
-                    emit(current to emptySet())
-                }
         }
         return combine(availability, selectedMonth) { (current, months), selected ->
             val next = current.plusMonth()
-            val nextAvailable = next in months
+            val nextAvailable = months != null && next in months
             val shown = if (selected == next && nextAvailable) next else current
-            // The current month moved past the selection, or the next month lost its last rule.
-            if (selected != null && selected != shown) selectedMonth.compareAndSet(selected, null)
+            // The current month moved past the selection, or the next month lost its last rule. While
+            // the months are unknown, a selected next month is kept, so it is shown once they are read.
+            val selectionStale = selected != next || months != null
+            if (selected != null && selected != shown && selectionStale) selectedMonth.compareAndSet(selected, null)
             shownMonth.value = shown
             _state.update {
                 // A new month starts unloaded, so one month's rules never show under another's title.
@@ -249,13 +256,13 @@ class BankDetailHolder(
             .distinctUntilChanged()
             .flatMapLatest { month ->
                 store.bankRules(bankId, month)
+                    .recoverReads(onFailure = ::reportFailure)
                     .onEach { rules ->
                         _state.update {
                             // Ignore the rules of a month that is no longer shown.
                             if (month != it.month) it else it.copy(rules = rules, loaded = true)
                         }
                     }
-                    .catch { reportFailure() }
             }
 
     /** Runs a store write; an unexpected failure becomes [UiMessage.StorageFailure] and gives null. */

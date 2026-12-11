@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {"categoryId": "base_rate", "key": null, "percent": "1", "upTo": false, "selected": true, "baseRate": true, "match": "EXACT"},
+    {"categoryId": "base_rate", "key": null, "percent": "2", "upTo": false, "selected": false, "baseRate": true, "match": "EXACT"},
+    {"categoryId": "air_tickets", "key": null, "percent": "5", "upTo": false, "selected": true, "baseRate": false, "match": "EXACT"},
+    {"categoryId": "art", "key": null, "percent": "25", "upTo": false, "selected": false, "baseRate": false, "match": "EXACT"},
+    {"categoryId": "medicine", "key": null, "percent": "5", "upTo": false, "selected": true, "baseRate": false, "match": "EXACT"},
+    {"categoryId": "clothes", "key": null, "percent": "5", "upTo": false, "selected": true, "baseRate": false, "match": "EXACT"},
+    {"categoryId": "hotels", "key": null, "percent": "5", "upTo": false, "selected": true, "baseRate": false, "match": "EXACT"},
+    {"categoryId": null, "key": "туту отели", "percent": "20", "upTo": false, "selected": false, "baseRate": false, "match": "UNKNOWN"},
+    {"categoryId": "photo_video", "key": null, "percent": "5", "upTo": false, "selected": false, "baseRate": false, "match": "EXACT"},
+    {"categoryId": "jewelry", "key": null, "percent": "5", "upTo": false, "selected": false, "baseRate": false, "match": "EXACT"}
+  ]
+}

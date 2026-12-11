@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -17,6 +18,7 @@ import ws.karmanov.mycashback.data.RuleId
 import ws.karmanov.mycashback.data.StoreError
 import ws.karmanov.mycashback.data.StoreResult
 import ws.karmanov.mycashback.ui.app.AppSession
+import ws.karmanov.mycashback.ui.app.DAY_CHANGE_CHECK_MILLIS
 import ws.karmanov.mycashback.ui.common.UiMessage
 import ws.karmanov.mycashback.ui.testing.FailingDriver
 import ws.karmanov.mycashback.ui.testing.FakeClock
@@ -210,5 +212,47 @@ class AppSessionTest {
         dispatcher.release()
         runCurrent()
         assertEquals(YearMonth(2026, 12), session.cleanedMonth.value)
+    }
+
+    @Test
+    fun theDayWatchNoticesMidnightIntoANewMonthWithinAMinute() = runTest {
+        val store = testStore()
+        val november = YearMonth(2026, 11)
+        val december = YearMonth(2026, 12)
+        val oldRule = store.save(november, november)
+        val newRule = store.save(december, november)
+        val clock = FakeClock(LocalDate(2026, 11, 30))
+        val session = AppSession(store, clock, backgroundScope)
+        session.onForeground()
+        runCurrent()
+        val watch = backgroundScope.launch { session.watchDayChange() }
+
+        // The app stays open across midnight.
+        clock.date = LocalDate(2026, 12, 1)
+        advanceTimeBy(DAY_CHANGE_CHECK_MILLIS - 1)
+        runCurrent()
+        assertEquals(november, session.currentMonth.value, "not before the minute is up")
+        store.assertKept(oldRule)
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(LocalDate(2026, 12, 1), session.today.value)
+        assertEquals(december, session.currentMonth.value)
+        assertEquals(december, session.cleanedMonth.value)
+        store.assertGone(oldRule)
+        store.assertKept(newRule)
+
+        // A day change within the month is noticed too.
+        clock.date = LocalDate(2026, 12, 2)
+        advanceTimeBy(DAY_CHANGE_CHECK_MILLIS)
+        runCurrent()
+        assertEquals(LocalDate(2026, 12, 2), session.today.value)
+
+        // Once the watch stops (the app left the foreground), nothing is checked.
+        watch.cancel()
+        clock.date = LocalDate(2026, 12, 3)
+        advanceTimeBy(10 * DAY_CHANGE_CHECK_MILLIS)
+        runCurrent()
+        assertEquals(LocalDate(2026, 12, 2), session.today.value)
     }
 }

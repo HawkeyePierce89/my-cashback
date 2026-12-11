@@ -118,7 +118,7 @@ fun OverviewScreen(
             }
         },
         floatingActionButton = {
-            if (!state.isEmpty) {
+            if (state.firstLoadDone && !state.isEmpty) {
                 ExtendedFloatingActionButton(
                     onClick = { onAdd(holder.onAddClicked()) },
                     icon = { Icon(painterResource(Res.drawable.ic_add), contentDescription = null) },
@@ -128,10 +128,12 @@ fun OverviewScreen(
             }
         },
     ) { padding ->
-        if (state.isEmpty) {
-            EmptyState(padding, onAdd = { onAdd(holder.onAddClicked()) })
-        } else {
-            Column(Modifier.fillMaxSize().padding(padding)) {
+        when {
+            // Until the bank list and the shown month have both arrived, only the title bar is shown:
+            // neither the empty state nor the list may flash on a guess.
+            !state.firstLoadDone -> Unit
+            state.isEmpty -> EmptyState(padding, onAdd = { onAdd(holder.onAddClicked()) })
+            else -> Column(Modifier.fillMaxSize().padding(padding)) {
                 if (state.nextMonthAvailable) {
                     MonthSegments(
                         current = state.currentMonth,

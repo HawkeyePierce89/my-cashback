@@ -5,6 +5,7 @@ package ws.karmanov.mycashback.ui.editor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -117,6 +118,27 @@ class EditorFieldsTest {
         runCurrent()
         assertEquals("Альфа", field.state.value.text)
         assertEquals(emptyList(), field.state.value.suggestions)
+    }
+
+    @Test
+    fun bankSuggestionsReportOnceAndComeBackAfterTheBackoff() = runTest {
+        val driver = FailingDriver(inMemoryDriver())
+        val store = testStore(openDriver = { driver })
+        store.save("Альфа-Банк", december)
+        driver.failing = true
+        var failures = 0
+        val field = BankField(store, backgroundScope, onFailure = { failures++ })
+        runCurrent()
+        advanceTimeBy(1_000 + 2_000 + 1)
+        runCurrent()
+        assertEquals(1, failures, "one report per failure streak")
+        assertEquals(emptyList(), field.state.value.suggestions)
+
+        driver.failing = false
+        advanceTimeBy(4_000)
+        runCurrent()
+        assertEquals(listOf("Альфа-Банк"), field.state.value.suggestions.map { it.name })
+        assertEquals(1, failures)
     }
 
     // --- MonthField ---

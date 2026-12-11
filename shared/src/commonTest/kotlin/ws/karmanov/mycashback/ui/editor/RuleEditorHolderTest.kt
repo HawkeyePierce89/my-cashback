@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -23,6 +24,7 @@ import ws.karmanov.mycashback.data.StoredRule
 import ws.karmanov.mycashback.ui.app.AppSession
 import ws.karmanov.mycashback.ui.common.UiMessage
 import ws.karmanov.mycashback.ui.overview.MonthChoice
+import ws.karmanov.mycashback.ui.testing.CountingDriver
 import ws.karmanov.mycashback.ui.testing.FailingDriver
 import ws.karmanov.mycashback.ui.testing.FakeClock
 import ws.karmanov.mycashback.ui.testing.HeldDispatcher
@@ -344,6 +346,50 @@ class RuleEditorHolderTest {
     }
 
     @Test
+    fun everySaveBlockerIsRevealedOnATap() = runTest {
+        val f = editor(testStore())
+        // Nothing is shown before a tap.
+        assertFalse(f.state.canSave)
+        assertFalse(f.state.showErrors)
+        assertFalse(f.state.bankError)
+        assertFalse(f.state.categoryError)
+        assertNull(f.state.percent.shownError)
+
+        // The tap saves nothing, reveals every blocker, and the button (enabled while not saving)
+        // stays enabled.
+        f.holder.save()
+        runCurrent()
+        assertFalse(f.state.saving)
+        assertTrue(f.state.showErrors)
+        assertTrue(f.state.bankError)
+        assertTrue(f.state.categoryError)
+        assertEquals(PercentError.EMPTY, f.state.percent.shownError)
+        assertFalse(f.state.monthError)
+        assertEquals(emptyList(), f.events)
+
+        // Each error goes away as its blocker is fixed; the others stay.
+        f.holder.onBankChange("Альфа")
+        runCurrent()
+        assertFalse(f.state.bankError)
+        assertTrue(f.state.categoryError)
+        f.holder.pickCategory(taxi)
+        runCurrent()
+        assertFalse(f.state.categoryError)
+        f.holder.onPercentChange("150")
+        runCurrent()
+        assertEquals(PercentError.OUT_OF_RANGE, f.state.percent.shownError)
+        f.holder.save()
+        runCurrent()
+        assertEquals(emptyList(), f.events)
+
+        f.holder.onPercentChange("5")
+        runCurrent()
+        f.holder.save()
+        runCurrent()
+        assertEquals(listOf<RuleEditorEvent>(RuleEditorEvent.Saved), f.events)
+    }
+
+    @Test
     fun saveRevealsTheErrorOfAnUntouchedPercentField() = runTest {
         val f = editor(testStore())
         f.holder.onBankChange("Альфа")
@@ -514,6 +560,35 @@ class RuleEditorHolderTest {
     }
 
     @Test
+    fun aSecondSaveWhileTheFirstWriteIsHeldWritesNothing() = runTest {
+        // A fast double tap on "save": the second tap arrives while the first write waits for the
+        // database. Exactly one write and one Saved, also for a tap after the save finished.
+        val dispatcher = HeldDispatcher(StandardTestDispatcher(testScheduler))
+        val driver = CountingDriver(inMemoryDriver())
+        val store = testStore(openDriver = { driver }, dispatcher = dispatcher)
+        val f = editor(store)
+        fill(f)
+        driver.ruleInserts = 0
+
+        dispatcher.hold()
+        f.holder.save()
+        runCurrent()
+        assertTrue(f.state.saving)
+        f.holder.save()
+        runCurrent()
+        assertEquals(0, driver.ruleInserts)
+
+        dispatcher.release()
+        runCurrent()
+        f.holder.save()
+        runCurrent()
+
+        assertEquals(1, driver.ruleInserts)
+        assertEquals(listOf<RuleEditorEvent>(RuleEditorEvent.Saved), f.events)
+        assertEquals(listOf("taxi"), store.rulesOf("Альфа", december).map { it.categoryId })
+    }
+
+    @Test
     fun inputIsIgnoredWhileASaveRuns() = runTest {
         // The save writes the values taken when it started and closes the editor on success: a
         // change made meanwhile would be silently lost, so it must not be accepted at all.
@@ -598,6 +673,9 @@ class RuleEditorHolderTest {
         f.holder.save()
         runCurrent()
         assertEquals(emptyList(), f.events)
+        // The expired month keeps its own message rather than "pick a month".
+        assertTrue(f.state.showErrors)
+        assertFalse(f.state.monthError)
 
         f.holder.pickMonth(MonthChoice.CURRENT)
         runCurrent()
@@ -703,5 +781,23 @@ class RuleEditorHolderTest {
         assertFalse(f.state.originalGone)
         assertFalse(f.state.month.monthExpired)
         assertTrue(f.state.canSave)
+    }
+
+    @Test
+    fun bankSuggestionsComeBackAfterAFailedRead() = runTest {
+        val driver = FailingDriver(inMemoryDriver())
+        val store = testStore(openDriver = { driver })
+        store.saveRule("Альфа-Банк", december)
+        driver.failing = true
+        val f = editor(store)
+        assertEquals(UiMessage.StorageFailure, f.state.message)
+        assertEquals(emptyList(), f.state.bank.suggestions)
+        f.holder.messageShown()
+        runCurrent()
+
+        driver.failing = false
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(listOf("Альфа-Банк"), f.state.bank.suggestions.map { it.name })
     }
 }

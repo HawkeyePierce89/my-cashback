@@ -31,10 +31,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import ws.karmanov.mycashback.ui.app.LeaveGuard
 import ws.karmanov.mycashback.ui.app.MessageEffect
 import ws.karmanov.mycashback.ui.app.ScreenScaffold
+import ws.karmanov.mycashback.ui.app.monthTitle
+import ws.karmanov.mycashback.ui.app.percentText
 import ws.karmanov.mycashback.ui.editor.BankInput
 import ws.karmanov.mycashback.ui.editor.CategoryInput
 import ws.karmanov.mycashback.ui.editor.CategoryPickerSheet
@@ -44,22 +47,22 @@ import ws.karmanov.mycashback.ui.editor.Notice
 import ws.karmanov.mycashback.ui.editor.PercentInput
 import ws.karmanov.mycashback.ui.editor.UpToSwitch
 import ws.karmanov.mycashback.ui.resources.Res
-import ws.karmanov.mycashback.ui.resources.action_close
+import ws.karmanov.mycashback.ui.resources.action_cancel
 import ws.karmanov.mycashback.ui.resources.action_save
 import ws.karmanov.mycashback.ui.resources.ic_add
 import ws.karmanov.mycashback.ui.resources.ic_delete
 import ws.karmanov.mycashback.ui.resources.import_add_row
-import ws.karmanov.mycashback.ui.resources.import_enter_by_hand
+import ws.karmanov.mycashback.ui.resources.import_duplicate
 import ws.karmanov.mycashback.ui.resources.import_marker_check
 import ws.karmanov.mycashback.ui.resources.import_marker_new
 import ws.karmanov.mycashback.ui.resources.import_missing
-import ws.karmanov.mycashback.ui.resources.import_nothing_title
+import ws.karmanov.mycashback.ui.resources.import_no_rows_checked
 import ws.karmanov.mycashback.ui.resources.import_recognized
-import ws.karmanov.mycashback.ui.resources.import_replace_warning
+import ws.karmanov.mycashback.ui.resources.import_replace_confirm
+import ws.karmanov.mycashback.ui.resources.import_replace_title
 import ws.karmanov.mycashback.ui.resources.import_row_remove
 import ws.karmanov.mycashback.ui.resources.import_row_save
 import ws.karmanov.mycashback.ui.resources.import_title
-import ws.karmanov.mycashback.ui.resources.message_nothing_recognised
 
 /** Test tags of the import confirmation. */
 object ImportTags {
@@ -71,6 +74,12 @@ object ImportTags {
 
     /** The percent of row [id]. */
     fun percent(id: Long): String = "row-percent-$id"
+
+    /** The duplicate marker of row [id]. */
+    fun duplicate(id: Long): String = "row-duplicate-$id"
+
+    /** The "replace the bank's rules" confirm button. */
+    const val REPLACE_CONFIRM = "replace-confirm"
 }
 
 /**
@@ -87,10 +96,11 @@ fun ImportConfirmationScreen(holder: ImportConfirmationHolder) {
             title = stringResource(Res.string.import_title),
             onBack = onBack,
             actions = {
-                // In the top bar, so it stays reachable however long the list of rows is.
+                // In the top bar, so it stays reachable however long the list of rows is. Enabled
+                // except while saving: a tap that cannot save reveals every blocker.
                 TextButton(
                     onClick = holder::save,
-                    enabled = state.canSave,
+                    enabled = !state.saving,
                     modifier = Modifier.testTag(EditorTags.SAVE),
                 ) { Text(stringResource(Res.string.action_save)) }
             },
@@ -110,14 +120,24 @@ fun ImportConfirmationScreen(holder: ImportConfirmationHolder) {
                         holder::pickBank,
                         Modifier.fillMaxWidth(),
                         enabled = !state.saving,
+                        error = state.bankError,
                     )
                 }
-                item(key = "month") { MonthInput(state.month, holder::pickMonth, enabled = !state.saving) }
-                if (state.replacesExisting) {
-                    item(key = "replace") { Notice(stringResource(Res.string.import_replace_warning), error = false) }
+                item(key = "month") {
+                    MonthInput(state.month, holder::pickMonth, enabled = !state.saving, error = state.monthError)
+                }
+                if (state.noRowCheckedError) {
+                    item(key = "no-rows") { Notice(stringResource(Res.string.import_no_rows_checked), error = true) }
                 }
                 items(state.rows, key = { it.id }) { row ->
-                    RowCard(row, holder, enabled = !state.saving, onOpenPicker = { pickerRow = row.id })
+                    RowCard(
+                        row = row,
+                        holder = holder,
+                        enabled = !state.saving,
+                        categoryError = state.categoryError(row),
+                        duplicate = state.duplicates[row.id],
+                        onOpenPicker = { pickerRow = row.id },
+                    )
                 }
                 item(key = "add") {
                     TextButton(
@@ -132,6 +152,7 @@ fun ImportConfirmationScreen(holder: ImportConfirmationHolder) {
             }
         }
     }
+    state.replaceConfirmation?.let { ReplaceDialog(it, holder::confirmReplace, holder::cancelReplace) }
     val editedRow = pickerRow?.let { id -> state.rows.firstOrNull { it.id == id } }
     if (editedRow != null && !state.saving) {
         CategoryPickerSheet(
@@ -143,9 +164,47 @@ fun ImportConfirmationScreen(holder: ImportConfirmationHolder) {
     }
 }
 
-/** One recognised (or added) row: the check, the category with its marker, the OCR text, the percent and "up to". */
+/** Asks before a save replaces the bank's rules for the month. */
 @Composable
-private fun RowCard(row: ImportRow, holder: ImportConfirmationHolder, enabled: Boolean, onOpenPicker: () -> Unit) {
+private fun ReplaceDialog(confirmation: ReplaceConfirmation, onConfirm: () -> Unit, onCancel: () -> Unit) {
+    val month = monthTitle(confirmation.month).replaceFirstChar { it.lowercaseChar() }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = {
+            Text(
+                pluralStringResource(
+                    Res.plurals.import_replace_title,
+                    confirmation.count,
+                    confirmation.count,
+                    confirmation.bankName,
+                    month,
+                ),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag(ImportTags.REPLACE_CONFIRM)) {
+                Text(stringResource(Res.string.import_replace_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel) { Text(stringResource(Res.string.action_cancel)) }
+        },
+    )
+}
+
+/**
+ * One recognised (or added) row: the check, the category with its marker, the OCR text, the
+ * duplicate marker, the percent and "up to".
+ */
+@Composable
+private fun RowCard(
+    row: ImportRow,
+    holder: ImportConfirmationHolder,
+    enabled: Boolean,
+    categoryError: Boolean,
+    duplicate: DuplicateMarker?,
+    onOpenPicker: () -> Unit,
+) {
     val name = row.category.displayName ?: row.recognizedName.orEmpty()
     val checkDescription = stringResource(Res.string.import_row_save, name)
     Card(Modifier.fillMaxWidth()) {
@@ -166,6 +225,7 @@ private fun RowCard(row: ImportRow, holder: ImportConfirmationHolder, enabled: B
                     modifier = Modifier.weight(1f),
                     marker = markerOf(row.marker),
                     enabled = enabled,
+                    error = categoryError,
                 )
                 IconButton(onClick = { holder.removeRow(row.id) }, enabled = enabled) {
                     Icon(
@@ -181,6 +241,14 @@ private fun RowCard(row: ImportRow, holder: ImportConfirmationHolder, enabled: B
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 48.dp),
+                )
+            }
+            if (duplicate != null) {
+                Text(
+                    stringResource(Res.string.import_duplicate, percentText(duplicate.percent, duplicate.upTo)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(start = 48.dp).testTag(ImportTags.duplicate(row.id)),
                 )
             }
             Row(
@@ -217,23 +285,4 @@ private fun Badge(text: String, warning: Boolean) {
     ) {
         Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
     }
-}
-
-/**
- * The screenshots were read but held no cashback category: tells the user so and offers to enter
- * the rules by hand.
- */
-@Composable
-fun NothingRecognisedDialog(onEnterByHand: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.import_nothing_title)) },
-        text = { Text(stringResource(Res.string.message_nothing_recognised)) },
-        confirmButton = {
-            TextButton(onClick = onEnterByHand) { Text(stringResource(Res.string.import_enter_by_hand)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_close)) }
-        },
-    )
 }

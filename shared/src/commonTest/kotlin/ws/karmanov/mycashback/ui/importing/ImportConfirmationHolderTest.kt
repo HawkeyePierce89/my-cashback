@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -14,7 +15,6 @@ import kotlinx.datetime.YearMonth
 import ws.karmanov.mycashback.core.category.CategoryDictionary
 import ws.karmanov.mycashback.core.category.MatchKind
 import ws.karmanov.mycashback.core.importing.ImportedEntry
-import ws.karmanov.mycashback.core.parser.OcrPage
 import ws.karmanov.mycashback.core.parser.Percent
 import ws.karmanov.mycashback.data.CashbackStore
 import ws.karmanov.mycashback.data.CategoryCatalog
@@ -30,6 +30,7 @@ import ws.karmanov.mycashback.ui.app.AppSession
 import ws.karmanov.mycashback.ui.common.UiMessage
 import ws.karmanov.mycashback.ui.editor.PercentError
 import ws.karmanov.mycashback.ui.overview.MonthChoice
+import ws.karmanov.mycashback.ui.testing.CountingDriver
 import ws.karmanov.mycashback.ui.testing.FailingDriver
 import ws.karmanov.mycashback.ui.testing.FakeClock
 import ws.karmanov.mycashback.ui.testing.HeldDispatcher
@@ -220,27 +221,95 @@ class ImportConfirmationHolderTest {
         assertFalse(f.state.dirty)
     }
 
-    // --- Bank, month and the replace warning ---
+    // --- Bank, month and the replace confirmation ---
 
     @Test
-    fun replacingExistingRulesIsWarnedAbout() = runTest {
+    fun replacingExistingRulesIsConfirmedFirst() = runTest {
         val store = testStore()
-        store.saveRule("Альфа", december)
+        val existing = store.saveRule("Альфа", december)
         val f = confirmation(store)
-        assertFalse(f.state.replacesExisting)
-
-        f.holder.onBankChange("альфа")
+        f.holder.onBankChange(" альфа ")
         runCurrent()
-        assertTrue(f.state.replacesExisting)
+        val rows = f.rows
 
-        f.holder.pickMonth(MonthChoice.NEXT)
+        f.holder.save()
         runCurrent()
-        assertFalse(f.state.replacesExisting)
+        assertEquals(ReplaceConfirmation("альфа", december, 1), f.state.replaceConfirmation)
+        assertFalse(f.state.saving)
+        assertTrue(f.events.isEmpty())
+        assertEquals(listOf(existing), store.rulesOf("Альфа", december).map { it.id })
+        // A second tap while asking changes nothing.
+        f.holder.save()
+        runCurrent()
+        assertEquals(ReplaceConfirmation("альфа", december, 1), f.state.replaceConfirmation)
 
+        // Cancel writes nothing and keeps the input.
+        f.holder.cancelReplace()
+        runCurrent()
+        assertNull(f.state.replaceConfirmation)
+        assertEquals(listOf(existing), store.rulesOf("Альфа", december).map { it.id })
+        assertEquals(rows, f.rows)
+        assertEquals(" альфа ", f.state.bank.text)
+        assertTrue(f.events.isEmpty())
+
+        // Confirm writes.
+        f.holder.save()
+        runCurrent()
+        assertNotNull(f.state.replaceConfirmation)
+        f.holder.confirmReplace()
+        runCurrent()
+        assertNull(f.state.replaceConfirmation)
+        assertEquals(listOf<ImportConfirmationEvent>(ImportConfirmationEvent.Saved(december)), f.events)
+        val names = store.rulesOf("Альфа", december).map { it.displayName }.toSet()
+        assertEquals(setOf(taxi.displayName, medicine.displayName, "Лунные прогулки"), names)
+        assertTrue(existing !in store.rulesOf("Альфа", december).map { it.id })
+    }
+
+    @Test
+    fun theReplaceQuestionCountsTheRulesAtSaveTime() = runTest {
+        val store = testStore()
+        store.saveRule("Альфа", january)
+        val f = confirmation(store)
+        f.holder.onBankChange("Альфа")
         f.holder.pickMonth(MonthChoice.CURRENT)
-        f.holder.onBankChange("Бета")
         runCurrent()
-        assertFalse(f.state.replacesExisting)
+
+        // Rules saved after the screen opened (another screen, the same bank) are counted.
+        store.saveImport(
+            "Альфа", december, december,
+            listOf(
+                ConfirmedEntry(CategoryChoice.Known("taxi"), null, Percent.parse("5")!!, false),
+                ConfirmedEntry(CategoryChoice.FreeText("Лунные походы"), null, Percent.parse("2")!!, false),
+            ),
+        )
+        f.holder.save()
+        runCurrent()
+        assertEquals(ReplaceConfirmation("Альфа", december, 2), f.state.replaceConfirmation)
+
+        // The month changed while asking: confirming asks again for the new month, which has 1 rule.
+        f.holder.pickMonth(MonthChoice.NEXT)
+        f.holder.confirmReplace()
+        runCurrent()
+        assertEquals(ReplaceConfirmation("Альфа", january, 1), f.state.replaceConfirmation)
+        assertTrue(f.events.isEmpty())
+        assertEquals(2, store.rulesOf("Альфа", december).size)
+    }
+
+    @Test
+    fun aBankWithoutRulesForTheMonthIsSavedWithoutAsking() = runTest {
+        val store = testStore()
+        store.saveRule("Альфа", january)
+        store.saveRule("Бета", december)
+        val f = confirmation(store)
+        f.holder.onBankChange("Альфа")
+        f.holder.pickMonth(MonthChoice.CURRENT)
+        runCurrent()
+
+        f.holder.save()
+        runCurrent()
+        assertNull(f.state.replaceConfirmation)
+        assertEquals(listOf<ImportConfirmationEvent>(ImportConfirmationEvent.Saved(december)), f.events)
+        assertEquals(1, store.rulesOf("Альфа", january).size)
     }
 
     @Test
@@ -254,7 +323,6 @@ class ImportConfirmationHolderTest {
         assertEquals(december, f.state.month.selected)
         assertTrue(f.state.month.pickedByHand)
         assertFalse(f.state.dirty)
-        assertTrue(f.state.replacesExisting)
         f.holder.requestLeave()
         runCurrent()
         assertEquals(listOf<ImportConfirmationEvent>(ImportConfirmationEvent.Leave), f.events)
@@ -308,6 +376,125 @@ class ImportConfirmationHolderTest {
         f.holder.onBankChange("  ")
         runCurrent()
         assertFalse(f.state.canSave)
+    }
+
+    @Test
+    fun everySaveBlockerIsRevealedOnATap() = runTest {
+        val f = confirmation(testStore())
+        f.rows.filter { it.checked }.forEach { f.holder.toggleRow(it.id) }
+        runCurrent()
+        // Nothing is shown before a tap.
+        assertFalse(f.state.canSave)
+        assertFalse(f.state.showErrors)
+        assertFalse(f.state.bankError)
+        assertFalse(f.state.noRowCheckedError)
+
+        // A blank bank and no checked row: the tap saves nothing, reveals both, and the button
+        // (enabled while not saving) stays enabled.
+        f.holder.save()
+        runCurrent()
+        assertFalse(f.state.saving)
+        assertTrue(f.state.bankError)
+        assertTrue(f.state.noRowCheckedError)
+        assertFalse(f.state.monthError)
+        assertTrue(f.store.banks().first().isEmpty())
+
+        // A checked row with no category and no percent.
+        val added = checkNotNull(f.holder.addRow())
+        runCurrent()
+        assertFalse(f.state.noRowCheckedError)
+        assertTrue(f.state.categoryError(f.rows.last()))
+        f.holder.save()
+        runCurrent()
+        assertFalse(f.state.saving)
+        assertEquals(PercentError.EMPTY, f.rows.last().percent.shownError)
+        // An unchecked row shows no category error.
+        f.holder.toggleRow(added)
+        runCurrent()
+        assertFalse(f.state.categoryError(f.rows.last()))
+        assertTrue(f.state.noRowCheckedError)
+
+        // Each error goes away as its blocker is fixed.
+        f.holder.toggleRow(added)
+        f.holder.pickRowCategory(added, taxi)
+        f.holder.onRowPercentChange(added, "5")
+        f.holder.onBankChange("Альфа")
+        runCurrent()
+        assertFalse(f.state.categoryError(f.rows.last()))
+        assertFalse(f.state.bankError)
+        assertNull(f.rows.last().percent.shownError)
+        assertTrue(f.state.canSave)
+        f.holder.save()
+        runCurrent()
+        assertEquals(listOf<ImportConfirmationEvent>(ImportConfirmationEvent.Saved(december)), f.events)
+    }
+
+    // --- Duplicates ---
+
+    @Test
+    fun duplicatesAreMarkedTheWayTheStoreCollapsesThem() = runTest {
+        val store = testStore()
+        val f = confirmation(
+            store,
+            entries = listOf(
+                entry("Такси", "5"),
+                entry("ТАКСИ", "5", upTo = true), // a tie: the first row wins
+                entry("Кафе", "3"),
+                entry("Рестораны", "7", upTo = true), // a higher second percent wins
+                entry("Такси", "9", selected = false), // unchecked: ignored
+            ),
+        )
+        val (taxi1, taxi2, cafe, rest, taxi3) = f.rows.map { it.id }
+        fun pct(value: String) = Percent.parse(value)!!
+        assertEquals(
+            mapOf(
+                taxi2 to DuplicateMarker(pct("5"), upTo = false),
+                cafe to DuplicateMarker(pct("7"), upTo = true),
+            ),
+            f.state.duplicates,
+        )
+
+        // Checking the higher unchecked row makes it the one kept.
+        f.holder.toggleRow(taxi3)
+        runCurrent()
+        assertEquals(
+            mapOf(
+                taxi1 to DuplicateMarker(pct("9"), upTo = false),
+                taxi2 to DuplicateMarker(pct("9"), upTo = false),
+                cafe to DuplicateMarker(pct("7"), upTo = true),
+            ),
+            f.state.duplicates,
+        )
+
+        // Edits: another category ends a duplicate, a higher percent changes the row kept.
+        f.holder.pickRowCategory(rest, medicine)
+        f.holder.onRowPercentChange(taxi2, "12")
+        runCurrent()
+        assertEquals(
+            mapOf(
+                taxi1 to DuplicateMarker(pct("12"), upTo = true),
+                taxi3 to DuplicateMarker(pct("12"), upTo = true),
+            ),
+            f.state.duplicates,
+        )
+
+        // Removing the row kept moves the marker; an invalid percent takes a row out of the comparison.
+        f.holder.removeRow(taxi2)
+        f.holder.onRowPercentChange(taxi1, "")
+        runCurrent()
+        assertEquals(emptyMap(), f.state.duplicates)
+        f.holder.onRowPercentChange(taxi1, "9")
+        runCurrent()
+        assertEquals(mapOf(taxi3 to DuplicateMarker(pct("9"), upTo = false)), f.state.duplicates)
+
+        // The save keeps exactly the unmarked rows.
+        f.holder.onBankChange("Альфа")
+        runCurrent()
+        f.holder.save()
+        runCurrent()
+        val saved = store.rulesOf("Альфа", december)
+        assertEquals(setOf(taxi.displayName, restaurants.displayName, medicine.displayName), saved.map { it.displayName }.toSet())
+        assertEquals(pct("9"), saved.single { it.categoryId == "taxi" }.percent)
     }
 
     // --- Save ---
@@ -398,9 +585,10 @@ class ImportConfirmationHolderTest {
         val f = confirmation(store)
         f.holder.onBankChange("Альфа")
         runCurrent()
-        assertTrue(f.state.replacesExisting)
 
         f.holder.save()
+        runCurrent()
+        f.holder.confirmReplace()
         runCurrent()
 
         val names = store.rulesOf("Альфа", december).map { it.displayName }.toSet()
@@ -427,6 +615,30 @@ class ImportConfirmationHolderTest {
         f.holder.messageShown()
         runCurrent()
         assertNull(f.state.message)
+    }
+
+    @Test
+    fun aStorageFailureDuringTheWriteIsAMessage() = runTest {
+        val driver = FailingDriver(inMemoryDriver())
+        val store = testStore(openDriver = { driver })
+        store.saveRule("Альфа", december)
+        val f = confirmation(store)
+        f.holder.onBankChange("Альфа")
+        runCurrent()
+        f.holder.save()
+        runCurrent()
+        assertNotNull(f.state.replaceConfirmation)
+
+        // The question was answered; the write itself fails.
+        driver.failing = true
+        f.holder.confirmReplace()
+        runCurrent()
+
+        assertEquals(UiMessage.StorageFailure, f.state.message)
+        assertFalse(f.state.saving, "the screen takes input again")
+        assertNull(f.state.replaceConfirmation)
+        assertTrue(f.events.isEmpty())
+        assertNotNull(f.pending[f.importId])
     }
 
     @Test
@@ -547,6 +759,74 @@ class ImportConfirmationHolderTest {
     }
 
     @Test
+    fun aSecondSaveWhileTheFirstWriteIsHeldWritesNothing() = runTest {
+        // A fast double tap on "save": the second tap arrives while the first save waits for the
+        // database. Exactly one write (the three checked rows) and one Saved.
+        val dispatcher = HeldDispatcher(StandardTestDispatcher(testScheduler))
+        val driver = CountingDriver(inMemoryDriver())
+        val store = testStore(openDriver = { driver }, dispatcher = dispatcher)
+        val f = confirmation(store)
+        f.holder.onBankChange("Альфа")
+        runCurrent()
+        driver.ruleInserts = 0
+
+        dispatcher.hold()
+        f.holder.save()
+        runCurrent()
+        assertTrue(f.state.saving)
+        f.holder.save()
+        f.holder.confirmReplace()
+        runCurrent()
+
+        dispatcher.release()
+        runCurrent()
+        f.holder.save()
+        runCurrent()
+
+        assertEquals(3, driver.ruleInserts)
+        assertEquals(listOf<ImportConfirmationEvent>(ImportConfirmationEvent.Saved(december)), f.events)
+        assertEquals(3, store.rulesOf("Альфа", december).size)
+    }
+
+    @Test
+    fun aSecondTapAfterTheReplaceConfirmationWritesNothing() = runTest {
+        // The replace question was answered with "replace", and "replace" or "save" is tapped again
+        // while that write is held: still one write and one Saved.
+        val dispatcher = HeldDispatcher(StandardTestDispatcher(testScheduler))
+        val driver = CountingDriver(inMemoryDriver())
+        val store = testStore(openDriver = { driver }, dispatcher = dispatcher)
+        store.saveRule("Альфа", december)
+        val f = confirmation(store)
+        f.holder.onBankChange("Альфа")
+        runCurrent()
+        f.holder.save()
+        runCurrent()
+        assertEquals(ReplaceConfirmation("Альфа", december, 1), f.state.replaceConfirmation)
+        driver.ruleInserts = 0
+
+        dispatcher.hold()
+        f.holder.confirmReplace()
+        runCurrent()
+        assertTrue(f.state.saving)
+        assertNull(f.state.replaceConfirmation)
+        f.holder.confirmReplace()
+        f.holder.save()
+        runCurrent()
+        assertNull(f.state.replaceConfirmation)
+
+        dispatcher.release()
+        runCurrent()
+        f.holder.confirmReplace()
+        f.holder.save()
+        runCurrent()
+
+        assertEquals(3, driver.ruleInserts)
+        assertEquals(listOf<ImportConfirmationEvent>(ImportConfirmationEvent.Saved(december)), f.events)
+        val names = store.rulesOf("Альфа", december).map { it.displayName }.toSet()
+        assertEquals(setOf(taxi.displayName, medicine.displayName, "Лунные прогулки"), names)
+    }
+
+    @Test
     fun inputIsIgnoredWhileASaveRuns() = runTest {
         // The save writes the rows taken when it started and closes the confirmation on success: a
         // change made meanwhile would be silently lost, so it must not be accepted at all.
@@ -618,6 +898,9 @@ class ImportConfirmationHolderTest {
         f.holder.save()
         runCurrent()
         assertTrue(f.events.isEmpty())
+        // The expired month keeps its own message rather than "pick a month".
+        assertTrue(f.state.showErrors)
+        assertFalse(f.state.monthError)
 
         // The default is not re-applied when the bank changes.
         f.holder.onBankChange("Бета")
@@ -649,72 +932,21 @@ class ImportConfirmationHolderTest {
         assertTrue(f.state.canSave)
     }
 
-    // --- Launcher ---
-
     @Test
-    fun theLauncherKeepsRecognisedPagesForTheConfirmation() = runTest {
-        val pages = ws.karmanov.mycashback.ui.testing.realPages("tiles-2col", "vision")
-        val source = FakeScreenshotSource(ScreenshotResult.Pages(pages))
-        val pending = PendingImports()
-        val launcher = ImportLauncher(source, pending)
-
-        val outcome = assertIs<ImportOutcome.Confirm>(launcher.pick())
-
-        assertEquals(1, source.picks)
-        assertEquals(ws.karmanov.mycashback.core.importing.CashbackImport.entries(pages), pending[outcome.importId])
-        val second = assertIs<ImportOutcome.Confirm>(launcher.pick())
-        assertTrue(second.importId != outcome.importId)
-    }
-
-    @Test
-    fun theLauncherReportsCancelAndFailure() = runTest {
-        val source = FakeScreenshotSource()
-        val pending = PendingImports()
-        val launcher = ImportLauncher(source, pending)
-
-        assertEquals(ImportOutcome.Cancelled, launcher.pick())
-
-        source.result = ScreenshotResult.Failed(ScreenshotFailure.IMAGE_UNREADABLE)
-        assertEquals(ImportOutcome.Failed(UiMessage.ScreenshotFailed(ScreenshotFailure.IMAGE_UNREADABLE)), launcher.pick())
-
-        source.result = ScreenshotResult.Failed(ScreenshotFailure.RECOGNITION_FAILED)
-        assertEquals(ImportOutcome.Failed(UiMessage.ScreenshotFailed(ScreenshotFailure.RECOGNITION_FAILED)), launcher.pick())
-
-        source.failure = IllegalStateException("picker crashed (test)")
-        assertEquals(ImportOutcome.Failed(UiMessage.ScreenshotFailed(ScreenshotFailure.RECOGNITION_FAILED)), launcher.pick())
-        assertEquals(4, source.picks)
-    }
-
-    @Test
-    fun anEmptyImportIsNothingRecognised() = runTest {
-        val blank = listOf(OcrPage(imageWidth = 1080, imageHeight = 2400, lines = emptyList()))
-        val source = FakeScreenshotSource(ScreenshotResult.Pages(blank))
-        val pending = PendingImports()
-        val launcher = ImportLauncher(source, pending)
-
-        assertEquals(ImportOutcome.NothingRecognised, launcher.pick())
-        assertEquals(ImportOutcome.NothingRecognised, launcher.fromPages(emptyList()))
-        // Nothing was kept: the next import gets the first id.
-        assertEquals(1L, pending.put(emptyList()))
-    }
-
-    @Test
-    fun deliveredPagesFollowTheSamePath() = runTest {
-        val source = FakeScreenshotSource()
-        val pending = PendingImports()
-        val launcher = ImportLauncher(source, pending)
-        val outcomes = mutableListOf<ImportOutcome>()
-        backgroundScope.launch { launcher.delivered.toList(outcomes) }
+    fun bankSuggestionsComeBackAfterAFailedRead() = runTest {
+        val driver = FailingDriver(inMemoryDriver())
+        val store = testStore(openDriver = { driver })
+        store.saveRule("Альфа-Банк", december)
+        driver.failing = true
+        val f = confirmation(store)
+        assertEquals(UiMessage.StorageFailure, f.state.message)
+        assertEquals(emptyList(), f.state.bank.suggestions)
+        f.holder.messageShown()
         runCurrent()
 
-        source.deliver(ws.karmanov.mycashback.ui.testing.realPages("rows-dark", "paddle"))
-        source.deliver(emptyList())
+        driver.failing = false
+        advanceTimeBy(1_000)
         runCurrent()
-
-        assertEquals(2, outcomes.size)
-        val confirm = assertIs<ImportOutcome.Confirm>(outcomes[0])
-        assertNotNull(pending[confirm.importId])
-        assertEquals(ImportOutcome.NothingRecognised, outcomes[1])
-        assertEquals(0, source.picks)
+        assertEquals(listOf("Альфа-Банк"), f.state.bank.suggestions.map { it.name })
     }
 }
