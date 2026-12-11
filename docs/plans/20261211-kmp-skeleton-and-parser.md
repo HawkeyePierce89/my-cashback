@@ -412,10 +412,13 @@ The core is tested on the JVM and on an iOS simulator target against six real OC
 
 ### Task 9: Verify acceptance criteria
 
-- [ ] run `./gradlew :core:allTests :shared:allTests`; JVM and iOS simulator tests must pass
-- [ ] run `./gradlew :androidApp:assembleDebug :androidApp:lintDebug` (AGP's built-in lint; no new tool)
-- [ ] run the `xcodebuild` simulator build command from Task 3
-- [ ] iOS launch check:
+- [x] run `./gradlew :core:allTests :shared:allTests`; JVM and iOS simulator tests must pass
+  - result: `:core` 128 tests on the JVM and 128 on the iOS simulator; `:shared` 1 Android host test and 1 iOS simulator test; no failures
+- [x] run `./gradlew :androidApp:assembleDebug :androidApp:lintDebug` (AGP's built-in lint; no new tool)
+  - result: both succeed; lint reports 0 errors and 2 warnings, left as they are for the placeholder app: `MissingApplicationIcon` (there is no launcher icon yet) and `DataExtractionRules` (`allowBackup="false"` without data-extraction rules)
+- [x] run the `xcodebuild` simulator build command from Task 3
+  - result: `** BUILD SUCCEEDED **`
+- [x] iOS launch check:
   - resolve the UDID of the simulator device used for tests (the device name from the Gradle property) with `xcrun simctl list devices available`, and keep it as `$UDID`
   - boot it with `xcrun simctl boot "$UDID"` (an "already booted" result is fine)
   - build the app for that device with `xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -sdk iphonesimulator -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath iosApp/build build` (default ad-hoc simulator signing, no team)
@@ -423,7 +426,8 @@ The core is tested on the JVM and on an iOS simulator target against six real OC
   - launch it with `xcrun simctl launch "$UDID" ws.karmanov.mycashback`
   - after about 5 seconds, confirm that the process is still running (`xcrun simctl spawn "$UDID" launchctl list` shows a PID for `ws.karmanov.mycashback`)
   - save a screenshot with `xcrun simctl io "$UDID" screenshot /tmp/mycashback-ios.png` (outside the repository), view it, and confirm that "My Cashback" is visible
-- [ ] Android launch check:
+  - result: three "iPhone 17" devices exist (iOS 26.1, 26.2, 26.5); the check used the iOS 26.5 one. A local hook refuses a derived data path inside the repository, because Spotlight would index the built `.app`, so the build used `~/Library/Developer/Xcode/DerivedData/mycashback-launch-check` (outside the repository) instead. Build, install and launch succeeded; the process was still running after the wait (launchctl showed a PID); the screenshot shows "My Cashback" centred on a white background. The simulator was shut down afterwards
+- [x] Android launch check:
   - list AVDs with `$ANDROID_HOME/emulator/emulator -list-avds` and devices with `adb devices`
   - if an AVD or device is available:
     - start the emulator headless if needed and wait for `sys.boot_completed`
@@ -433,13 +437,32 @@ The core is tested on the JVM and on an iOS simulator target against six real OC
     - save `adb exec-out screencap -p > /tmp/mycashback-android.png`, view it, and confirm that "My Cashback" is visible
     - stop any emulator this step started
   - if no AVD or device is available, state that explicitly in the task result; only that half stays as a manual check in Post-Completion
-- [ ] check that `:core` has no Android, Compose or iOS imports or dependencies (`./gradlew :core:dependencies` plus a grep over `core/src/commonMain`)
-- [ ] check that every rule in the ticket's "Parser behaviour" and "Import month logic" has at least one named test, and list the mapping in the PR summary
-- [ ] run `tools/fixtures/generate.sh vision`, then `git diff --exit-code core/fixtures`; the diff must be empty
-- [ ] run `git status` and `git ls-files`:
+  - result: AVD `Medium_Phone_API_36.1` started headless and booted. Install and `am start -W` succeeded (cold start); `pidof` returned a PID after 5 seconds; the screenshot shows "My Cashback" centred. The emulator was stopped afterwards. No manual Android check remains
+- [x] check that `:core` has no Android, Compose or iOS imports or dependencies (`./gradlew :core:dependencies` plus a grep over `core/src/commonMain`)
+  - result: `core/src/commonMain` imports only `kotlin.*` and `kotlinx.datetime.*`. Every :core configuration resolves only Kotlin stdlib/test/tooling artifacts, kotlinx-datetime, kotlinx-serialization (tests) and JUnit (jvm tests); none is Android, Compose or iOS. The only `:shared` entry is in the plugin-internal `swiftPMDependenciesForLockFilesMetadataClasspath`, which lists every project in the build, so it is not a :core dependency
+- [x] check that every rule in the ticket's "Parser behaviour" and "Import month logic" has at least one named test, and list the mapping in the PR summary
+  - result: every rule has at least one test. The mapping for the PR summary, using the rule numbering in Architecture decisions:
+    - 1 sanitisation: `LineClassifierTest.sanitise*`, `zeroOrNegativeImageSizeYieldsNothing`, `randomAndDegenerateInputNeverThrows`, `CashbackParserTest.randomPagesNeverThrow`
+    - 2 text normalisation: `LineClassifierTest.sanitiseConvertsToPixelSpaceAndNormalisesText`, `displayNameIsTrimmedAndWhitespaceCollapsed`
+    - 3 percentages: `PercentMatcherTest.*` (formats, `до` as a whole word, exact decimals, complete tokens only, range, several per line, canonical `Percent`)
+    - 4 segments: `LineClassifierTest.names{Following,Preceding}PercentagesSplit*`, `splitNamesNeverContainAPercentage`, `splitSegmentBoxesAreOrderedSlicesOfTheLineBox`, `splitSegmentsInheritBrightnessAndConfidence`, `CashbackParserTest.lineWith*YieldsTwoEntriesInReadingOrder`
+    - 5 classification, display names and noise: `LineClassifierTest.selfContainedLine*`, `barePercentageHasNoName`, `displayName*`, `shortNamesInSelfContainedLinesAreEntries`, `standaloneShortNameIsNoise`, `fragmentsOfOneOrTwoCharactersAreNoise`, `badgesAndLogosAreNoise`, `headingsButtonsAndCaptionsAreNoise`, `categoryNamesAreNotNoise`, `CashbackParserTest.shortNamesInSelfContainedLinesYieldEntries`
+    - comparison key: `CategoryKeyTest.*`, `LineClassifierTest.entryKeyIsTheCategoryKeyOfTheName`
+    - 6 column regions: `ColumnRegionsTest.*` (list, stacked and side-by-side grids, wide names, pairable-name protection, pairability without regions, crossing tolerance), `SyntheticFixturesTest.adversarialTileFixturesYieldOnlyTheCompleteTiles`
+    - 7 pairing: `LinePairingTest.*` (shape predicates, same row in both orders, one direction per page, single use, no cross-region pairs), `CashbackParserTest.unpairedLinesAreDropped`
+    - 8 base rate: `BaseRateTest.*`
+    - 9 selection: `SelectionClassifierTest.*`, `RealFixturesTest.rowsSelectableSeparatesTheTwoBaseRatesBySelection`
+    - 10 reading order: `CashbackParserTest.singleColumnRunsTopToBottomWhateverTheEngineOrder`, `twoColumnGridRunsRowByRowThenLeftToRight`, `threeColumnGridRunsRowByRowThenLeftToRight`, `pairedEntriesAreOrderedByTheirCombinedBox`
+    - 11 duplicates and `mergeImports`: `CashbackParserTest.duplicate*`, `differentPercentagesForTheSameNameAreBothKeptInScreenOrder`, `merge*`, `emptyPagesYieldNoEntries`, `SelectionClassifierTest.aDuplicateKeepsTheSelectionOfItsFirstOccurrence`
+    - whole-pipeline acceptance: `RealFixturesTest.*` (six real fixtures), `SyntheticFixturesTest.*`, `FixtureFormatTest.*`
+    - import month logic: `ImportMonthTest.*` (choices always [current, next], no categories means current, the 31/30/28/29-day boundaries, December rollover)
+- [x] run `tools/fixtures/generate.sh vision`, then `git diff --exit-code core/fixtures`; the diff must be empty
+  - result: exit 0, so regeneration is byte-identical
+- [x] run `git status` and `git ls-files`:
   - no build output is tracked (including `iosApp/build/`)
   - the `.jpg` files exist only under `core/fixtures/real/`
   - the originals in the main checkout are unchanged
+  - result: the working tree is clean; no build, `.gradle`, `.kotlin`, DerivedData, xcuserdata or `local.properties` paths are tracked; the only tracked `.jpg` files are the three under `core/fixtures/real/`. The originals in the main checkout are still untracked there, and their SHA-1 checksums match the committed copies (photo_1 = rows-dark, photo_2 = tiles-2col, photo_3 = rows-selectable)
 
 ### Task 10: Update documentation
 
@@ -455,5 +478,5 @@ The core is tested on the JVM and on an iOS simulator target against six real OC
 
 ## Post-Completion
 
-- Manual check, only if Task 9 found no Android AVD or device: launch the Android app on an emulator or device and confirm the "My Cashback" placeholder screen.
+- Manual check, only if Task 9 found no Android AVD or device: launch the Android app on an emulator or device and confirm the "My Cashback" placeholder screen. (Not needed: Task 9 ran this check on the `Medium_Phone_API_36.1` emulator.)
 - Optionally change the application id and bundle id if `ws.karmanov.mycashback` is not final.
