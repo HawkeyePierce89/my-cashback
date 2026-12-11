@@ -33,7 +33,44 @@ class SelectionClassifierTest {
 
     @Test
     fun aGapOfExactlyTheThresholdSplits() {
-        assertEquals(listOf(false, true), selected(0.25, 0.25 + SelectionClassifier.MIN_GAP))
+        // 0.10 is also below half of 0.25, so only the gap decides.
+        assertEquals(listOf(false, true), selected(0.10, 0.10 + SelectionClassifier.MIN_GAP))
+    }
+
+    @Test
+    fun aGapJustBelowTheThresholdIsOneGroup() {
+        assertEquals(listOf(true, true), selected(0.10, 0.10 + SelectionClassifier.MIN_GAP - 0.001))
+    }
+
+    // --- the ratio rule -------------------------------------------------------------------------------
+
+    @Test
+    fun aGapOfTheThresholdBetweenCloseValuesIsOneGroup() {
+        // The gap reaches MIN_GAP, but 0.25 is more than half of 0.40.
+        assertEquals(listOf(true, true), selected(0.25, 0.40))
+    }
+
+    @Test
+    fun aLowGroupAtExactlyTheRatioSplits() {
+        assertEquals(listOf(false, true), selected(0.20, 0.40))
+        assertEquals(0.20, SelectionClassifier.lowGroupMax(listOf(0.20, 0.40)))
+    }
+
+    @Test
+    fun aLowGroupJustAboveTheRatioIsOneGroup() {
+        assertEquals(listOf(true, true), selected(0.21, 0.40))
+        assertNull(SelectionClassifier.lowGroupMax(listOf(0.21, 0.40)))
+    }
+
+    @Test
+    fun twoBrightPagesOfOneEntryEachAreBothSelected() {
+        val entries = CashbackParser.parsePages(
+            listOf(
+                pxPage(pxLine("5% Такси", 40, 100, 300, 130, brightness = 0.80)),
+                pxPage(pxLine("3% Аптеки", 40, 100, 300, 130, brightness = 0.60)),
+            ),
+        )
+        assertEquals(listOf("Такси" to true, "Аптеки" to true), entries.map { it.name to it.selected })
     }
 
     @Test

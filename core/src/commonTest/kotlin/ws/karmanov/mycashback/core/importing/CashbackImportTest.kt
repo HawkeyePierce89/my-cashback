@@ -154,6 +154,13 @@ class CashbackImportTest {
     }
 
     @Test
+    fun twoPagesOfOneBrightEntryEachAreBothSelected() {
+        // Brightness 0.80 and 0.60 lie MIN_GAP apart, but 0.60 is more than half of 0.80: one group.
+        val result = entries(page("5% Такси", brightness = 0.80), page("3% Аптеки", brightness = 0.60))
+        assertEquals(listOf("Такси" to true, "Аптеки" to true), result.map { it.recognizedName to it.selected })
+    }
+
+    @Test
     fun randomPagesNeverThrowAndHaveNoDuplicateIdentities() {
         val random = kotlin.random.Random(11)
         val words = listOf("5%", "до 3%", "Такси", "Аптекии", "Кафе и рестораны", "Все покупкки", "premium", "1,5%", "ТВ", "•", "")

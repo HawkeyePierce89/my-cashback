@@ -290,15 +290,15 @@ An empty entry list clears that bank's month.
 - Modify: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/parser/SelectionClassifierTest.kt`
 - Modify: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/importing/CashbackImportTest.kt`
 - Modify: `docs/parser-input.md` (the brightness section)
-- [ ] Write these tests first. Each must fail on the stage 2 code:
+- [x] Write these tests first. Each must fail on the stage 2 code:
   - a two-page import with one entry on each page, at brightness 0.80 and 0.60: both entries are selected;
   - `selected(0.25, 0.40)`: both are selected (this replaces the old expectation);
   - ratio boundary: 0.20 / 0.40 gives two groups, and 0.21 / 0.40 gives one group.
-- [ ] Keep a minimum-gap boundary test with values that also satisfy the ratio: `selected(0.10, 0.10 + MIN_GAP)` gives `[false, true]`. Keep a just-below-gap case as well.
-- [ ] Add `MAX_LOW_TO_HIGH_RATIO = 0.5`, with a KDoc that gives the real-fixture numbers. Add the extra condition in `lowGroupMax` and update the class KDoc.
-- [ ] Confirm that the real, synthetic and import fixtures give unchanged results.
-- [ ] Update the brightness section of `docs/parser-input.md`.
-- [ ] Run `./gradlew :core:allTests`. It must pass before task 3.
+- [x] Keep a minimum-gap boundary test with values that also satisfy the ratio: `selected(0.10, 0.10 + MIN_GAP)` gives `[false, true]`. Keep a just-below-gap case as well.
+- [x] Add `MAX_LOW_TO_HIGH_RATIO = 0.5`, with a KDoc that gives the real-fixture numbers. Add the extra condition in `lowGroupMax` and update the class KDoc.
+- [x] Confirm that the real, synthetic and import fixtures give unchanged results.
+- [x] Update the brightness section of `docs/parser-input.md`.
+- [x] Run `./gradlew :core:allTests`. It must pass before task 3.
 
 ### Task 3: Latin look-alike folding
 
