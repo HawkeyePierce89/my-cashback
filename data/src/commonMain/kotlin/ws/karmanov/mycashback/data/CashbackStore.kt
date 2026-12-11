@@ -16,6 +16,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.YearMonth
 import kotlinx.datetime.plusMonth
+import ws.karmanov.mycashback.core.importing.ImportedEntry
+import ws.karmanov.mycashback.core.parser.Percent
 import ws.karmanov.mycashback.data.db.CashbackDatabase
 import ws.karmanov.mycashback.data.db.Bank as BankRow
 
@@ -140,6 +142,98 @@ class CashbackStore internal constructor(
                 value
             }
         }
+    }
+
+    /**
+     * Saves an import as the rules of bank [bankName] for [month], replacing every rule (imported or
+     * manual) the bank had for that month. An empty [entries] list clears the bank's month.
+     *
+     * Runs in one transaction: find or create the bank, delete its rules for the month, validate
+     * every entry, collapse the entries by category identity (the higher percent wins, the first
+     * entry on a tie), insert them in order, and bump recency as the last step.
+     *
+     * Fails with [StoreError.MonthNotWritable] unless [month] is [currentMonth] or the next one, with
+     * [StoreError.EmptyBankName] for an empty name, and with [StoreError.InvalidEntry] for the first
+     * entry (by index in [entries]) that has a blank display name, a blank key for an unknown
+     * category, or a category id that is not in the dictionary. A failure changes nothing.
+     *
+     * @return the bank the rules were saved for.
+     */
+    suspend fun saveImport(
+        bankName: String,
+        month: YearMonth,
+        currentMonth: YearMonth,
+        entries: List<ImportedEntry>,
+    ): StoreResult<Bank> = writeForBank(bankName, month, currentMonth) { bank, code ->
+        db.cashbackRuleQueries.deleteForBankMonth(bank.id.value, code)
+        val rules = entries.mapIndexed { index, entry -> entry.toNewRule() ?: reject(StoreError.InvalidEntry(index)) }
+        for (rule in collapseByIdentity(rules)) insertRule(bank.id, code, rule)
+        bank
+    }
+
+    /**
+     * Saves a hand-made rule of bank [bankName] for [month], replacing the bank's rule for the same
+     * category in that month, if any. The rule has no recognised name. Bumps recency.
+     *
+     * A [CategoryChoice.FreeText] name goes through the category normalizer and may resolve to a
+     * dictionary category.
+     *
+     * Fails with [StoreError.MonthNotWritable], [StoreError.EmptyBankName],
+     * [StoreError.UnknownCategory] for a [CategoryChoice.Known] id that is not in the dictionary, and
+     * [StoreError.EmptyCategoryName] for blank free text. A failure changes nothing.
+     */
+    suspend fun saveManualRule(
+        bankName: String,
+        month: YearMonth,
+        currentMonth: YearMonth,
+        category: CategoryChoice,
+        percent: Percent,
+        upTo: Boolean,
+    ): StoreResult<RuleId> = writeForBank(bankName, month, currentMonth) { bank, code ->
+        val rule = category.toNewRule(percent, upTo)
+        db.cashbackRuleQueries.deleteForBankMonthIdentity(bank.id.value, code, rule.identity.value)
+        insertRule(bank.id, code, rule)
+    }
+
+    /** Deletes rule [id]. Fails with [StoreError.RuleNotFound]. Recency does not change. */
+    suspend fun deleteRule(id: RuleId): StoreResult<Unit> = withDatabase {
+        rejectingTransaction {
+            db.cashbackRuleQueries.selectById(id.value).executeAsOneOrNull() ?: reject(StoreError.RuleNotFound(id))
+            db.cashbackRuleQueries.deleteById(id.value)
+            Unit
+        }
+    }
+
+    /**
+     * Whether the bank named [bankName] (compared by match key) has any rule for [month]. An empty or
+     * unknown name gives false.
+     */
+    suspend fun bankHasRules(bankName: String, month: YearMonth): Boolean {
+        val name = bankDisplayName(bankName)
+        if (name.isEmpty()) return false
+        return withDatabase {
+            val bank = db.bankQueries.selectByMatchKey(bankMatchKey(name)).executeAsOneOrNull() ?: return@withDatabase false
+            db.cashbackRuleQueries.countForBankMonth(bank.id, month.toMonthCode()).executeAsOne() > 0
+        }
+    }
+
+    /**
+     * Deletes every rule of a month before [currentMonth], in one transaction, and returns how many
+     * were deleted. Banks are kept, even those left with no rules. Recency does not change.
+     */
+    suspend fun deletePastMonths(currentMonth: YearMonth): Int = withDatabase {
+        val code = currentMonth.toMonthCode()
+        db.transactionWithResult {
+            val count = db.cashbackRuleQueries.countBefore(code).executeAsOne()
+            db.cashbackRuleQueries.deleteBefore(code)
+            count.toInt()
+        }
+    }
+
+    /** Which of [currentMonth] and the month after it have at least one rule of any bank. */
+    suspend fun monthsWithRules(currentMonth: YearMonth): Set<YearMonth> {
+        val months = listOf(currentMonth, currentMonth.plusMonth()).map { it.toMonthCode() }
+        return withDatabase { db.cashbackRuleQueries.monthsAmong(months).executeAsList().map(::monthFromCode).toSet() }
     }
 
     /** The recency counter, which every successful import and manual rule increments. For tests. */

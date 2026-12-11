@@ -459,13 +459,13 @@ An empty entry list clears that bank's month.
 - Modify: `data/src/commonMain/kotlin/ws/karmanov/mycashback/data/CashbackStore.kt`
 - Create: `data/src/commonTest/kotlin/ws/karmanov/mycashback/data/SaveImportTest.kt`, `ManualRuleTest.kt`, `MonthSupportTest.kt`
 - Modify: `data/src/commonTest/kotlin/ws/karmanov/mycashback/data/BankTest.kt`, `RecencyCounterTest.kt` (the remaining recency and counter cases)
-- [ ] Implement `saveImport` as described in Architecture decisions: one transaction, entries collapsed by identity with the higher `Percent` winning, rollback with `InvalidEntry`, and the counter bump as the last step inside the transaction.
-- [ ] Implement `saveManualRule`. It replaces any rule with the same identity and bumps the counter inside the transaction.
+- [x] Implement `saveImport` as described in Architecture decisions: one transaction, entries collapsed by identity with the higher `Percent` winning, rollback with `InvalidEntry`, and the counter bump as the last step inside the transaction.
+- [x] Implement `saveManualRule`. It replaces any rule with the same identity and bumps the counter inside the transaction.
   - `CategoryChoice.Known`: `UnknownCategory` when the id is not in the dictionary.
   - `CategoryChoice.FreeText`: `EmptyCategoryName` when the text is blank; otherwise the text goes through `CategoryNormalizer`, which may resolve it to a known category.
-- [ ] Implement `deleteRule` (`RuleNotFound`). It does not bump the counter.
-- [ ] Implement `bankHasRules`, `deletePastMonths` (which returns the count) and `monthsWithRules`.
-- [ ] Write the tests:
+- [x] Implement `deleteRule` (`RuleNotFound`). It does not bump the counter.
+- [x] Implement `bankHasRules`, `deletePastMonths` (which returns the count) and `monthsWithRules`.
+- [x] Write the tests:
   - a re-import replaces both the import and the manual rules of that bank and month, and leaves other months and banks alone;
   - for duplicate identities the higher percent wins (1.5 against 1.25, 10 against 9.5), and the first entry wins on a tie;
   - an atomic failed import (a valid entry followed by an invalid one) returns `InvalidEntry` and leaves the rules, the banks, every `last_used` and the recency counter unchanged;
@@ -476,7 +476,7 @@ An empty entry list clears that bank's month.
     - the returned count is correct;
     - a bank left with no rules stays in `banks()`;
   - `monthsWithRules` and `bankHasRules`, including an unknown bank name.
-- [ ] Run `./gradlew :data:allTests`. It must pass before task 8.
+- [x] Run `./gradlew :data:allTests`. It must pass before task 8.
 
 ### Task 8: Overview flow and search
 

@@ -8,8 +8,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The recency counter and the banks' `last_used` stamps. The writes go through the internal write
- * skeleton that imports and manual rules share; task 7 repeats the key cases through those APIs.
+ * The recency counter and the banks' `last_used` stamps. Most cases write through the internal write
+ * skeleton that imports and manual rules share; the cases at the end repeat the key ones through the
+ * public writes.
  */
 class RecencyCounterTest {
     @Test
@@ -111,6 +112,79 @@ class RecencyCounterTest {
         val created = store.writeForBank("Сбер", CURRENT, CURRENT) { _, _ -> reject(StoreError.InvalidEntry(1)) }
         assertEquals(StoreResult.Err(StoreError.InvalidEntry(1)), created)
 
+        assertUnchanged(store, alfa, tinkoff)
+    }
+
+    @Test
+    fun deleteTheNewestBankThenUseAnotherThroughThePublicWrites() = runTest {
+        val store = testStore()
+        val a = store.saveImport("A", CURRENT, CURRENT, listOf(entry("Такси", "5"))).ok()
+        store.saveManualRule("B", CURRENT, CURRENT, CategoryChoice.Known("taxi"), pct("5"), false).ok()
+        val b = store.bankNamed("B")
+        val bValue = store.lastUsed(b.id)
+        store.deleteBank(b.id).ok()
+
+        store.saveManualRule("A", CURRENT, CURRENT, CategoryChoice.Known("taxi"), pct("6"), false).ok()
+        assertEquals(listOf(1L, 2L, 3L), listOf(1L, bValue, store.lastUsed(a.id)))
+        assertEquals(3L, store.recencyCounterValue())
+    }
+
+    @Test
+    fun deleteAllBanksThenImportOne() = runTest {
+        val store = testStore()
+        for (name in listOf("A", "B")) store.deleteBank(store.saveImport(name, CURRENT, CURRENT, emptyList()).ok().id).ok()
+        assertEquals(2L, store.recencyCounterValue())
+
+        val c = store.saveImport("C", CURRENT, CURRENT, listOf(entry("Такси", "5"))).ok()
+        assertEquals(3L, store.lastUsed(c.id))
+    }
+
+    @Test
+    fun theCounterSurvivesReopeningAfterPublicWrites() = runTest {
+        val name = "recency-reopen-public.db"
+        val first = testStore { fileDriver(name) }
+        val alfa = first.saveImport("Альфа", CURRENT, CURRENT, listOf(entry("Такси", "5"))).ok()
+        first.saveManualRule("Тинькофф", CURRENT, CURRENT, CategoryChoice.Known("taxi"), pct("5"), false).ok()
+        val tinkoff = first.bankNamed("Тинькофф")
+        first.withDatabase { driver.close() }
+
+        val second = testStore { fileDriver(name) }
+        assertEquals(2L, second.recencyCounterValue())
+        assertEquals(listOf(tinkoff, alfa), second.banks().first())
+        assertEquals(listOf("Такси" to "5"), second.ruleSummary(alfa.id, CURRENT))
+
+        second.saveImport("Альфа", CURRENT, CURRENT, listOf(entry("Аптеки", "3"))).ok()
+        assertEquals(3L, second.lastUsed(alfa.id))
+        assertEquals(listOf(alfa, tinkoff), second.banks().first())
+    }
+
+    @Test
+    fun anInvalidImportEntryLeavesRecencyUnchanged() = runTest {
+        val store = testStore()
+        val alfa = store.use("Альфа")
+        val tinkoff = store.use("Тинькофф")
+
+        val bad = entry("Такси", "5").copy(categoryId = "no_such_category")
+        assertEquals(
+            StoreResult.Err(StoreError.InvalidEntry(1)),
+            store.saveImport("Альфа", CURRENT, CURRENT, listOf(entry("Аптеки", "3"), bad)),
+        )
+        assertEquals(
+            StoreResult.Err(StoreError.InvalidEntry(0)),
+            store.saveImport("Сбер", CURRENT, CURRENT, listOf(bad)),
+        )
+        assertUnchanged(store, alfa, tinkoff)
+    }
+
+    @Test
+    fun aRejectedManualRuleLeavesRecencyUnchanged() = runTest {
+        val store = testStore()
+        val alfa = store.use("Альфа")
+        val tinkoff = store.use("Тинькофф")
+
+        store.saveManualRule("Альфа", YearMonth(2027, 2), CURRENT, CategoryChoice.Known("taxi"), pct("5"), false)
+        store.saveManualRule("Альфа", CURRENT, CURRENT, CategoryChoice.Known("no_such_category"), pct("5"), false)
+        store.saveManualRule("Сбер", CURRENT, CURRENT, CategoryChoice.FreeText(""), pct("5"), false)
         assertUnchanged(store, alfa, tinkoff)
     }
 

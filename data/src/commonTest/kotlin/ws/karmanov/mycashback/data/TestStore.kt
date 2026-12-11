@@ -5,9 +5,15 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.flow.first
 import kotlinx.datetime.YearMonth
+import ws.karmanov.mycashback.core.category.CategoryDictionary
+import ws.karmanov.mycashback.core.category.CategoryNormalizer
+import ws.karmanov.mycashback.core.importing.ImportedEntry
+import ws.karmanov.mycashback.core.parser.Percent
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 
 /** A fresh, empty in-memory database with foreign keys enforced. */
 expect fun inMemoryDriver(): SqlDriver
@@ -80,3 +86,66 @@ suspend fun CashbackStore.insertRule(bank: BankId, month: YearMonth, categoryId:
 /** How many rules [bank] has in [month]. */
 suspend fun CashbackStore.ruleCount(bank: BankId, month: YearMonth): Long =
     withDatabase { db.cashbackRuleQueries.countForBankMonth(bank.value, month.toMonthCode()).executeAsOne() }
+
+/** A percent from its decimal string. */
+fun pct(value: String): Percent = assertNotNull(Percent.parse(value), value)
+
+/** An import entry for the recognised [name], normalized the way the import pipeline does. */
+fun entry(name: String, percent: String, upTo: Boolean = false): ImportedEntry {
+    val normalized = CategoryNormalizer.normalize(name)
+    val categoryId = normalized.category?.id
+    return ImportedEntry(
+        categoryId = categoryId,
+        displayName = normalized.displayName,
+        recognizedName = normalized.recognizedName,
+        key = normalized.key,
+        percent = pct(percent),
+        upTo = upTo,
+        selected = true,
+        baseRate = categoryId == CategoryDictionary.BASE_RATE_ID,
+        match = normalized.match,
+    )
+}
+
+/** A stored rule as the tests compare it. */
+data class StoredRule(
+    val id: RuleId,
+    val identity: String,
+    val categoryId: String?,
+    val displayName: String,
+    val recognizedName: String?,
+    val percent: String,
+    val upTo: Boolean,
+    val baseRate: Boolean,
+    val source: RuleSource,
+)
+
+/** Every rule of [bank] in [month], in insertion order. */
+suspend fun CashbackStore.rules(bank: BankId, month: YearMonth): List<StoredRule> = withDatabase {
+    db.cashbackRuleQueries.overview(month.toMonthCode()).executeAsList()
+        .filter { it.bank_id == bank.value }
+        .mapNotNull { it.rule_id }
+        .sorted()
+        .map { id ->
+            val row = db.cashbackRuleQueries.selectById(id).executeAsOne()
+            StoredRule(
+                id = RuleId(row.id),
+                identity = row.category_identity,
+                categoryId = row.category_id,
+                displayName = row.display_name,
+                recognizedName = row.recognized_name,
+                percent = row.percent,
+                upTo = row.up_to,
+                baseRate = row.base_rate,
+                source = RuleSource.fromDb(row.source),
+            )
+        }
+}
+
+/** The bank named [name] (by match key); fails when there is none. */
+suspend fun CashbackStore.bankNamed(name: String): Bank =
+    assertNotNull(banks().first().firstOrNull { bankMatchKey(it.name) == bankMatchKey(bankDisplayName(name)) }, name)
+
+/** The `(displayName, percent)` pairs of [bank]'s rules in [month]. */
+suspend fun CashbackStore.ruleSummary(bank: BankId, month: YearMonth): List<Pair<String, String>> =
+    rules(bank, month).map { it.displayName to it.percent }

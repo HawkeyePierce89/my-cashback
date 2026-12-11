@@ -185,4 +185,45 @@ class BankTest {
             emissions,
         )
     }
+
+    @Test
+    fun importsAndManualRulesMoveABankToTheFront() = runTest {
+        val store = testStore()
+        val alfa = store.saveImport("Альфа", CURRENT, CURRENT, listOf(entry("Такси", "5"))).ok()
+        val tinkoff = store.saveImport("Тинькофф", CURRENT, CURRENT, listOf(entry("Такси", "5"))).ok()
+        val sber = store.saveImport("Сбер", CURRENT, CURRENT, emptyList()).ok()
+        assertEquals(listOf(sber, tinkoff, alfa), store.banks().first())
+
+        // A manual add.
+        store.saveManualRule("Альфа", CURRENT, CURRENT, CategoryChoice.Known("pharmacies"), pct("3"), false).ok()
+        assertEquals(listOf(alfa, sber, tinkoff), store.banks().first())
+        // A manual update of an existing rule.
+        store.saveManualRule("Тинькофф", CURRENT, CURRENT, CategoryChoice.Known("taxi"), pct("6"), false).ok()
+        assertEquals(listOf(tinkoff, alfa, sber), store.banks().first())
+        // An import.
+        store.saveImport("Сбер", YearMonth(2027, 1), CURRENT, listOf(entry("Кафе", "4"))).ok()
+        assertEquals(listOf(sber, tinkoff, alfa), store.banks().first())
+    }
+
+    @Test
+    fun readsRenamesRuleDeletionsCleanupAndFailedWritesDoNotMoveABank() = runTest {
+        val store = testStore()
+        val alfa = store.saveImport("Альфа", CURRENT, CURRENT, listOf(entry("Такси", "5"))).ok()
+        val tinkoff = store.saveImport("Тинькофф", CURRENT, CURRENT, listOf(entry("Такси", "5"))).ok()
+        val order = listOf(tinkoff, alfa)
+
+        store.bankHasRules("Альфа", CURRENT)
+        store.monthsWithRules(CURRENT)
+        store.renameBank(alfa.id, "Альфа")
+        store.deleteRule(store.rules(alfa.id, CURRENT).single().id).ok()
+        store.deletePastMonths(YearMonth(2027, 1))
+        store.saveImport("Альфа", YearMonth(2026, 11), CURRENT, listOf(entry("Такси", "5")))
+        store.saveImport("Альфа", CURRENT, CURRENT, listOf(entry("Такси", "5").copy(displayName = "")))
+        store.saveManualRule("Альфа", CURRENT, CURRENT, CategoryChoice.Known("no_such_category"), pct("5"), false)
+        store.saveManualRule("Альфа", CURRENT, CURRENT, CategoryChoice.FreeText(" "), pct("5"), false)
+
+        assertEquals(order, store.banks().first())
+        assertEquals(2L, store.recencyCounterValue())
+        assertEquals(1L, store.lastUsed(alfa.id))
+    }
 }
