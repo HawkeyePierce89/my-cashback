@@ -108,4 +108,20 @@ class VerticalTilingTest {
         assertEquals(listOf(tiles.first()), tiles.filter { VerticalTiling.owns(it, line(-40.0)) })
         assertEquals(listOf(tiles.last()), tiles.filter { VerticalTiling.owns(it, line(5990.0)) })
     }
+
+    @Test
+    fun anImplausiblyNarrowImageHasABoundedNumberOfTiles() {
+        for ((width, height) in listOf(1 to 8_400_000, 3 to 2_800_000, 100 to 84_000, 1 to 3)) {
+            val tiles = VerticalTiling.plan(width, height)
+            assertTrue(tiles.size <= VerticalTiling.MAX_TILES, "$width × $height: ${tiles.size} tiles")
+            assertEquals(0, tiles.first().top, "$width × $height")
+            assertEquals(height, tiles.last().bottom, "$width × $height")
+            tiles.zipWithNext().forEach { (upper, lower) ->
+                assertTrue(lower.top <= upper.bottom, "$width × $height: a gap between $upper and $lower")
+                assertEquals(upper.ownedBottom, lower.ownedTop, "$width × $height: owned bands meet")
+            }
+        }
+        // 8,400,000 / 32 = 262,500: the tiles are as for an image that wide.
+        assertEquals(525_000, VerticalTiling.plan(1, 8_400_000).first().height)
+    }
 }

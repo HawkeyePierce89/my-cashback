@@ -398,4 +398,25 @@ class BankDetailHolderTest {
         assertTrue(f.state.nextMonthAvailable)
         assertEquals(listOf(CategoryDictionary.byId("taxi")!!.displayName), f.state.titles())
     }
+
+    @Test
+    fun aFailedFirstMonthsReadKeepsTheNextMonthPassedIn() = runTest {
+        lateinit var driver: FailingDriver
+        val store = testStore(openDriver = { FailingDriver(inMemoryDriver()).also { driver = it } })
+        store.save("Альфа", december, "taxi")
+        store.save("Альфа", january, "fuel")
+        val alfa = store.bankId("Альфа")
+        driver.failing = true
+        val f = fixture(store, alfa, month = january)
+        assertEquals(december, f.state.month, "the months are unknown, so the current month is shown")
+        f.holder.messageShown()
+
+        driver.failing = false
+        advanceTimeBy(1_000 + 1)
+        runCurrent()
+        assertEquals(january, f.state.month, "the next month passed in is shown once its rules are read")
+        assertEquals(MonthChoice.NEXT, f.state.monthChoice)
+        assertTrue(f.state.loaded)
+        assertEquals(listOf(CategoryDictionary.byId("fuel")!!.displayName), f.state.titles())
+    }
 }

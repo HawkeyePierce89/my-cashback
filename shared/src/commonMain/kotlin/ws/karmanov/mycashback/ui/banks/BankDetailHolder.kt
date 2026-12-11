@@ -227,16 +227,20 @@ class BankDetailHolder(
     private fun resolveShownMonth(): Flow<Unit> {
         val availability = session.currentMonth.flatMapLatest { current ->
             store.monthsWithRulesFlow(current, bankId)
-                // A failed first read still resolves the shown month, so the bank's rules are read.
-                .recoverReads(fallback = { emptySet() }, onFailure = ::reportFailure)
+                .map<Set<YearMonth>, Set<YearMonth>?> { it }
+                // A failed first read still resolves the shown month, so the bank's rules are read;
+                // null marks the months as unknown rather than empty.
+                .recoverReads(fallback = { null }, onFailure = ::reportFailure)
                 .map { months -> current to months }
         }
         return combine(availability, selectedMonth) { (current, months), selected ->
             val next = current.plusMonth()
-            val nextAvailable = next in months
+            val nextAvailable = months != null && next in months
             val shown = if (selected == next && nextAvailable) next else current
-            // The current month moved past the selection, or the next month lost its last rule.
-            if (selected != null && selected != shown) selectedMonth.compareAndSet(selected, null)
+            // The current month moved past the selection, or the next month lost its last rule. While
+            // the months are unknown, a selected next month is kept, so it is shown once they are read.
+            val selectionStale = selected != next || months != null
+            if (selected != null && selected != shown && selectionStale) selectedMonth.compareAndSet(selected, null)
             shownMonth.value = shown
             _state.update {
                 // A new month starts unloaded, so one month's rules never show under another's title.

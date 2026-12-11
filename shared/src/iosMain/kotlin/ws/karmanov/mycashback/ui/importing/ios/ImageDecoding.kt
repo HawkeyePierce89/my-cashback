@@ -37,7 +37,6 @@ import platform.ImageIO.kCGImageSourceCreateThumbnailFromImageAlways
 import platform.ImageIO.kCGImageSourceCreateThumbnailWithTransform
 import platform.ImageIO.kCGImageSourceShouldCacheImmediately
 import platform.ImageIO.kCGImageSourceThumbnailMaxPixelSize
-import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -102,16 +101,29 @@ internal object ImageDecoding {
     /**
      * The `kCGImageSourceThumbnailMaxPixelSize` for an upright `width × height` image: its longest
      * side, scaled down just enough that the decoded image has at most [maxPixels] pixels, with the
-     * short side rounded up.
+     * short side rounded up. The pixel count grows with the side, so the largest side within the
+     * limit is found by a binary search, below the unrounded estimate (an extremely narrow image
+     * would otherwise take millions of one-pixel steps).
      */
     fun maxPixelSize(width: Int, height: Int, maxPixels: Long = MAX_PIXELS): Int {
         val longest = max(width, height)
         val shortest = min(width, height)
         if (longest <= 0) return 0
         if (longest.toLong() * shortest <= maxPixels) return longest
-        var side = floor(longest * sqrt(maxPixels.toDouble() / (longest.toLong() * shortest))).toInt()
-        while (side > 1 && side.toLong() * ceil(shortest.toDouble() * side / longest).toLong() > maxPixels) side--
-        return side
+        fun fits(side: Int): Boolean {
+            val scaledShort = (shortest.toLong() * side + longest - 1) / longest
+            return side.toLong() * scaledShort <= maxPixels
+        }
+        var low = 1
+        // The unrounded side, plus one against floating-point error, bounds the answer from above.
+        var high = (floor(longest * sqrt(maxPixels.toDouble() / (longest.toLong() * shortest))).toLong() + 1)
+            .coerceIn(1L, longest.toLong()).toInt()
+        // The answer is in [low, high]: low always fits (a 1-pixel side is within any limit).
+        while (low < high) {
+            val middle = low + (high - low + 1) / 2
+            if (fits(middle)) low = middle else high = middle - 1
+        }
+        return low
     }
 
     /** Whether an EXIF orientation (1–8) turns the image by 90°, swapping its width and height. */

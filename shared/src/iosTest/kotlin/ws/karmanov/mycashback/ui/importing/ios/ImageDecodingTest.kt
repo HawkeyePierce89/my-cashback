@@ -28,7 +28,12 @@ class ImageDecodingTest {
 
     @Test
     fun largerImagesAreScaledToAtMostTheLimit() {
-        for ((width, height) in listOf(4000 to 3000, 3024 to 4032, 2000 to 9000, 12000 to 12000)) {
+        val sizes = listOf(
+            4000 to 3000, 3024 to 4032, 2000 to 9000, 12000 to 12000,
+            // Extremely narrow images: the short side rounds up to one pixel.
+            1 to 100_000_000, 100_000_000 to 1, 1 to Int.MAX_VALUE, 3 to 50_000_000,
+        )
+        for ((width, height) in sizes) {
             val side = ImageDecoding.maxPixelSize(width, height)
             val longest = maxOf(width, height)
             val shortest = minOf(width, height)

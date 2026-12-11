@@ -35,10 +35,19 @@ object VerticalTiling {
     const val OVERLAP_RATIO = 0.25
 
     /**
+     * The most tiles a plan has. A screenshot needs a handful (a 1300 × 6000 capture gives 3); an
+     * implausibly narrow image (1 × 8,400,000) would otherwise give millions, so its tiles grow taller
+     * instead and each is shrunk by the detector.
+     */
+    const val MAX_TILES = 32
+
+    /**
      * The tiles of a `width × height` image, top to bottom:
      * - the whole image is one tile when `height ≤ 2.5 × width`;
      * - otherwise tiles are `2 × width` rows high (the last one may be shorter, ending at the bottom
-     *   of the image) and neighbours overlap by `0.25 × width` rows.
+     *   of the image) and neighbours overlap by `0.25 × width` rows;
+     * - an image so narrow that this would give more than [MAX_TILES] tiles is tiled as if it were
+     *   `ceil(height / MAX_TILES)` pixels wide, which keeps the plan within [MAX_TILES] tiles.
      *
      * Each tile owns the rows from the middle of its overlap with the tile above to the middle of its
      * overlap with the tile below; see [owns]. An empty image has no tiles.
@@ -48,8 +57,10 @@ object VerticalTiling {
         if (height <= MAX_SINGLE_TILE_RATIO * width) {
             return listOf(Tile(0, height, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY))
         }
-        val tileHeight = (TILE_HEIGHT_RATIO * width).toInt()
-        val overlap = (OVERLAP_RATIO * width).toInt()
+        // Each step is at least `unit` rows, and a tile is taller than a step, so at most MAX_TILES.
+        val unit = maxOf(width, ((height + MAX_TILES - 1L) / MAX_TILES).toInt())
+        val tileHeight = (TILE_HEIGHT_RATIO * unit).toInt()
+        val overlap = (OVERLAP_RATIO * unit).toInt()
         val step = tileHeight - overlap
         val bands = mutableListOf<Pair<Int, Int>>()
         var top = 0
