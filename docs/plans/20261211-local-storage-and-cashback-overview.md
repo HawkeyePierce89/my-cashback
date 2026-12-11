@@ -417,18 +417,18 @@ An empty entry list clears that bank's month.
 - Modify: `data/src/commonMain/kotlin/ws/karmanov/mycashback/data/CashbackStore.kt`
 - Create: `data/src/commonMain/kotlin/ws/karmanov/mycashback/data/BankNames.kt`, `RussianOrder.kt`
 - Create: `data/src/commonTest/kotlin/ws/karmanov/mycashback/data/BankTest.kt`, `RussianOrderTest.kt`, `MonthValidationTest.kt`, `RecencyCounterTest.kt`
-- [ ] Implement the bank-name display form and match key, and the Russian-order comparator (lower-case, `ё` → `е`, code-point order).
-- [ ] Implement the internal find-or-create bank, the month validation, and the recency bump.
+- [x] Implement the bank-name display form and match key, and the Russian-order comparator (lower-case, `ё` → `е`, code-point order).
+- [x] Implement the internal find-or-create bank, the month validation, and the recency bump.
   - The bump increments `recency_counter` and copies its value to the bank's `last_used`.
   - It runs only inside successful write transactions.
-- [ ] Implement:
+- [x] Implement:
   - `banks()` as a `Flow`, ordered by recency descending, then Russian name, then id;
   - `renameBank`, with the typed errors;
   - `deleteBank`: an explicit rule delete plus the bank delete in one transaction. It leaves the counter untouched.
 
   All database work runs on the store dispatcher, after `ensureOpen()`.
 
-- [ ] Write the tests:
+- [x] Write the tests:
   - "Альфа", " альфа " and "АЛЬФА" are one bank, and the first spelling is kept;
   - an empty or whitespace-only name gives `EmptyBankName`;
   - a rename to another bank's match key gives `BankNameTaken` (no exception), and a rename to the bank's own key in a different case updates the spelling;
@@ -439,7 +439,7 @@ An empty entry list clears that bank's month.
   - recency:
     - an import and a manual add or update move a bank to the front;
     - reads, renames, rule deletions, cleanup and failed writes do not.
-- [ ] Write the counter tests (`RecencyCounterTest`):
+- [x] Write the counter tests (`RecencyCounterTest`):
   - **delete the newest bank, then use another:** use A, then B, then delete B, then use A. A's `last_used` is greater than the value B had, and the counter never repeats a value;
   - **delete all banks, then add one:** the counter keeps its value, and the new bank gets the next value rather than 1;
   - **reopen the database:**
@@ -450,7 +450,7 @@ An empty entry list clears that bank's month.
 
   Some of these tests use the writes from task 7. Write them in this task where the API already exists, and finish them in task 7.
 
-- [ ] Run `./gradlew :data:allTests`. It must pass before task 7.
+- [x] Run `./gradlew :data:allTests`. It must pass before task 7.
 
 ### Task 7: Import save, manual rules and month support
 
