@@ -109,24 +109,24 @@ Decisions made in this plan:
 - Modify: `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/overview/{OverviewHolder,OverviewScreen}.kt`, `ui/banks/{BanksHolder,BankDetailHolder}.kt`, `ui/editor/BankField.kt` (and its users), `ui/app/{AppSession,AppNavigation}.kt`, `ui/App.kt`
 - Modify: the matching holder tests, `shared/src/commonTest/.../ui/testing/TestStore.kt` (`HeldDispatcher.releaseOne()`) and `AppSessionTest.kt`
 
-- [ ] Item 4: add one operator, `Flow<T>.recoverReads(onFailure: () -> Unit)`.
+- [x] Item 4: add one operator, `Flow<T>.recoverReads(onFailure: () -> Unit)`.
   - A failure reports once per failure streak through `onFailure` (the existing `StorageFailure` message), then re-subscribes with backoff: 1 s, 2 s, 4 s and so on, capped at 30 s.
   - The streak resets after a successful emission, and `CancellationException` is never caught.
   - Apply it to every store read flow: the overview (overview, months, hint banks), the banks list, the bank screen (bank, rules, months) and the bank suggestions of the editor and the confirmation.
-- [ ] Item 6: the overview renders neither the non-empty layout nor the empty state until `loaded` is true; before that it shows only the title bar.
+- [x] Item 6: the overview renders neither the non-empty layout nor the empty state until `loaded` is true; before that it shows only the title bar.
   - `loaded` becomes true only once BOTH initial reads have delivered: the banks read (`store.banks()`, which drives `isEmpty`) and the overview read of the shown month (`store.overview`). The holder keeps one flag per read and sets `loaded` from both; neither read alone sets it.
   - `isEmpty` stays reactive: it is recomputed from every emission of the banks read, so an overview that starts empty switches to the populated layout after the first save and back to the empty state when the last bank is deleted. The existing `theEmptyStateIsShownOnlyWithoutAnyBank` test stays unchanged and passing.
-- [ ] Item 7: `Route.BankDetail` gets a `month` (ISO). The overview passes its shown month, and `BankDetailHolder` starts on it when it is writable; otherwise it starts on the current month.
-- [ ] Item 8:
+- [x] Item 7: `Route.BankDetail` gets a `month` (ISO). The overview passes its shown month, and `BankDetailHolder` starts on it when it is writable; otherwise it starts on the current month.
+- [x] Item 8:
   - `AppSession.watchDayChange()` is a suspend loop: `delay(60 s)` followed by `onForeground()`, which is idempotent.
   - `App` runs it in `repeatOnLifecycle(STARTED)`, so it runs only while the app is in the foreground. It covers both the date crossing midnight and the month changing.
-- [ ] Tests:
+- [x] Tests:
   - with `FailingDriver`: the overview, the banks list, the bank screen and the suggestions report once and show data again after `failing = false` and the backoff, in virtual time;
   - delayed initial reads: add `HeldDispatcher.releaseOne()` (forwards only the oldest held block). With the store dispatcher held from construction, the test releases the held store blocks one at a time and records every `OverviewState`. On an empty database no recorded state has `loaded = true` with `isEmpty = false`; on a database with one bank and rules in the shown month no recorded state has `loaded = true` with `isEmpty = true` or with no groups. In both cases `loaded` turns true only after the banks read and the overview read have both delivered;
   - transitions: an initially empty overview is `loaded` and `isEmpty`; after a save it is not `isEmpty` and shows the bank; after `deleteBank` it is `isEmpty` again, with `loaded` true throughout;
   - the bank holder starts on the next month passed in;
   - `AppSessionTest`: the fake clock moves past midnight into a new month, and after 60 s of virtual time `currentMonth` changes and the cleanup runs.
-- [ ] Run the gates. They must pass before Task 3.
+- [x] Run the gates. They must pass before Task 3.
 
 ### Task 3: Navigation safety and route text (carried-over items 5, 9, 10 on iOS)
 

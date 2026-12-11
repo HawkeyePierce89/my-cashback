@@ -48,6 +48,17 @@ class HeldDispatcher(private val target: CoroutineDispatcher) : CoroutineDispatc
         for ((context, block) in blocks) target.dispatch(context, block)
     }
 
+    /**
+     * Forwards only the oldest kept block and keeps holding, so a test can let the store work run
+     * one step at a time. Returns false when nothing was held.
+     */
+    fun releaseOne(): Boolean {
+        if (held.isEmpty()) return false
+        val (context, block) = held.removeAt(0)
+        target.dispatch(context, block)
+        return true
+    }
+
     override fun dispatch(context: CoroutineContext, block: Runnable) {
         if (holding) held += context to block else target.dispatch(context, block)
     }

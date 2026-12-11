@@ -25,7 +25,7 @@ The start screen. It has no back arrow.
 - **Search** ("Категория или банк"): the query reaches the store after a 300 ms debounce. Clearing it applies at once, and the clear button ("Очистить поиск") appears when there is text. When a non-blank query matches no group, the screen says "Ничего не найдено". See [Search](storage.md#search) for what matches.
 - **Groups:** in the store's order, the base rate "Всё остальное" first. A group with one bank is one row: the category, the bank and the percent. A group with several banks has a header and one row per bank, ordered by percent, with the best offers emphasised. Tapping a row opens that bank's screen. Each row is announced as one description, such as "Такси, Альфа, 5%" or "Такси, Альфа, до 5%".
 - **Hint:** "Нет категорий на этот месяц:" with one chip per bank that has no rule in the shown month. The search does not filter it. Tapping a chip starts "add", prefilled with that bank and the shown month.
-- **Empty state:** when there are no banks at all, the screen explains that there are no cashback categories yet and offers "Добавить". The search, the month switch and the floating button are hidden. A bank without rules is not the empty state; it appears in the hint.
+- **Empty state:** when there are no banks at all, the screen explains that there are no cashback categories yet and offers "Добавить". The search, the month switch and the floating button are hidden. A bank without rules is not the empty state; it appears in the hint. Until both the bank list and the overview of the shown month have arrived (`loaded`), the screen shows only its title bar, so neither the empty state nor the list flashes on a guess.
 - **"Добавить":** with a screenshot source, a dialog offers "Из скриншотов" and "Вручную". Without one, which is the case in both apps for now, it opens the manual editor directly.
 - After an import is saved, the app returns to the overview and shows the month it was saved for (`AppContainer.requestOverviewMonth`, consumed by the overview). A delivered import can open over a rule editor or another confirmation; saving it returns to that draft instead, and the overview shows the saved month once the user gets back to it.
 
@@ -93,7 +93,7 @@ The routes are `@Serializable` types for navigation-compose (`ui/app/AppNavigati
 |---|---|
 | `Overview` | The start screen. |
 | `Banks` | The banks list. |
-| `BankDetail(bankId)` | The bank screen. |
+| `BankDetail(bankId, month?)` | The bank screen. The overview passes its shown month; the screen starts on it when it is the next month and the bank has rules in it, otherwise on the current month. |
 | `RuleEditor(ruleId?, bankName?, month?)` | The editor: an edit of `ruleId`, or a new rule prefilled with `bankName` and `month` (ISO "2026-12"). |
 | `ImportConfirmation(importId, bankName?, month?)` | The confirmation of the entries kept in `PendingImports` under `importId`, prefilled with `bankName` and `month` (ISO "2026-12"). |
 
@@ -126,7 +126,7 @@ Composables only render state and forward intents.
 
 - `HolderViewModel<T>(create: (CoroutineScope) -> T)` wraps any holder in a `ViewModel` and passes it `viewModelScope`. `rememberHolder { scope -> … }` creates it for the current navigation entry. The holder therefore survives Android configuration changes (rotation, a dark mode switch), which keeps the input, and it is cleared when the user leaves the screen.
 - Tests build the holders directly, with a `TestScope`, an in-memory store and a fake clock.
-- Holders never produce text. They emit `UiMessage` values (a sealed type), and the composable `messageText(UiMessage)` maps each one to a string resource through an exhaustive `when`. `StoreError.toUiMessage()` covers every `StoreError`, so a new store error does not compile until it is mapped. Holders also catch unexpected exceptions from store calls and flows and emit `UiMessage.StorageFailure`, so a storage failure shows a message instead of crashing.
+- Holders never produce text. They emit `UiMessage` values (a sealed type), and the composable `messageText(UiMessage)` maps each one to a string resource through an exhaustive `when`. `StoreError.toUiMessage()` covers every `StoreError`, so a new store error does not compile until it is mapped. Holders also catch unexpected exceptions from store calls and flows and emit `UiMessage.StorageFailure`, so a storage failure shows a message instead of crashing. Every store read flow goes through `recoverReads` (`ui/common/RecoveringReads.kt`): a failure reports `StorageFailure` once per failure streak and re-subscribes after 1 s, 2 s, 4 s and so on, capped at 30 s; a delivered value ends the streak. The months-with-rules reads also pass a fallback (no months) for a failure before their first value, so the shown month is still resolved.
 
 ## App container, session and clock
 
@@ -162,6 +162,8 @@ Building the container does no I/O. The database opens on the first read, on the
 1. reads the clock and publishes the new `today` and `currentMonth`;
 2. calls `store.deletePastMonths(currentMonth)`;
 3. sets `cleanedMonth` to that month only after the call returns successfully.
+
+While the host stays `STARTED`, `App` also runs `session.watchDayChange()` in `repeatOnLifecycle(STARTED)`: it calls `onForeground()` every 60 s, so the date crossing midnight and the month changing are noticed without leaving the app.
 
 A failed cleanup emits `UiMessage.StorageFailure`, leaves `cleanedMonth` unchanged and is retried on the next foreground. The call is idempotent: once the month is cleaned, or while its cleanup runs, a call for the same month starts nothing, so the extra start after a rotation does nothing.
 

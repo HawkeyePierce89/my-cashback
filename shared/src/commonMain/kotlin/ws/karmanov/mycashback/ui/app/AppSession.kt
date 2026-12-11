@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,10 +17,14 @@ import kotlinx.datetime.yearMonth
 import ws.karmanov.mycashback.data.CashbackStore
 import ws.karmanov.mycashback.ui.common.UiMessage
 
+/** How often [AppSession.watchDayChange] looks at the date while the app is in the foreground. */
+const val DAY_CHANGE_CHECK_MILLIS: Long = 60_000
+
 /**
  * The app-wide date state and the past-month cleanup.
  *
- * [onForeground] runs on app start and on every return to the foreground. Consumers that only need
+ * [onForeground] runs on app start and on every return to the foreground, and [watchDayChange]
+ * repeats it every minute while the app stays in the foreground. Consumers that only need
  * the month observe [currentMonth]; consumers that need to know what the cleanup deleted wait until
  * [cleanedMonth] equals [currentMonth].
  */
@@ -77,6 +82,19 @@ class AppSession(
             } catch (e: Exception) {
                 _messages.send(UiMessage.StorageFailure)
             }
+        }
+    }
+
+    /**
+     * Calls [onForeground] every [DAY_CHANGE_CHECK_MILLIS] until cancelled, so the date crossing
+     * midnight and the month changing are noticed while the app stays open. The caller runs it
+     * only while the app is in the foreground. [onForeground] is idempotent, so a check on the same
+     * day does nothing.
+     */
+    suspend fun watchDayChange(): Nothing {
+        while (true) {
+            delay(DAY_CHANGE_CHECK_MILLIS)
+            onForeground()
         }
     }
 }

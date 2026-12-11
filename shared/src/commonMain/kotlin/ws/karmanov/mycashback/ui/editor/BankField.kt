@@ -5,13 +5,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import ws.karmanov.mycashback.data.Bank
 import ws.karmanov.mycashback.data.CashbackStore
 import ws.karmanov.mycashback.data.searchFold
+import ws.karmanov.mycashback.ui.common.recoverReads
 
 /**
  * What the bank field shows.
@@ -33,7 +33,8 @@ data class BankFieldState(
  * [CashbackStore.banks].
  *
  * @param initial the preloaded or prefilled name.
- * @param onFailure called when the bank list cannot be read; the suggestions stay empty.
+ * @param onFailure called once per failure streak when the bank list cannot be read; the suggestions
+ *   keep their last value and the list is read again after a backoff.
  */
 class BankField(
     store: CashbackStore,
@@ -47,10 +48,7 @@ class BankField(
     val text: StateFlow<String> = _text.asStateFlow()
 
     private val banks = store.banks()
-        .catch {
-            onFailure()
-            emit(emptyList())
-        }
+        .recoverReads(onFailure = onFailure)
         .onStart { emit(emptyList()) }
 
     /** The field state. */

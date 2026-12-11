@@ -53,9 +53,12 @@ sealed interface Route {
     @Serializable
     data object Banks : Route
 
-    /** The rules of one bank. */
+    /**
+     * The rules of one bank, starting on [month] (ISO "2026-12") when it is set and writable for the
+     * bank screen (see [BankDetailHolder]); otherwise on the current month.
+     */
     @Serializable
-    data class BankDetail(val bankId: Long) : Route
+    data class BankDetail(val bankId: Long, val month: String? = null) : Route
 
     /**
      * The rule editor: edits rule [ruleId], or adds a rule when it is null, prefilled with [bankName]
@@ -136,7 +139,7 @@ fun AppNavigation(container: AppContainer, navController: NavHostController = re
             OverviewScreen(
                 holder = holder,
                 onOpenBanks = { navController.navigate(Route.Banks) },
-                onOpenBank = { navController.navigate(Route.BankDetail(it.value)) },
+                onOpenBank = { navController.navigate(Route.BankDetail(it.value, holder.state.value.month.toString())) },
                 onOpenEditor = { navController.navigate(Route.RuleEditor.new(it)) },
                 onImport = importLauncher?.let { launcher ->
                     { prefill -> scope.launch { onImportOutcome(launcher.pick(), prefill) } }
@@ -154,7 +157,13 @@ fun AppNavigation(container: AppContainer, navController: NavHostController = re
         composable<Route.BankDetail> { entry ->
             val route = entry.toRoute<Route.BankDetail>()
             val holder = rememberHolder { scope ->
-                BankDetailHolder(container.store, container.session, scope, BankId(route.bankId))
+                BankDetailHolder(
+                    container.store,
+                    container.session,
+                    scope,
+                    BankId(route.bankId),
+                    month = route.month?.let(YearMonth::parse),
+                )
             }
             OutcomeEffect(navController, entry, holder.events) { event ->
                 when (event) {

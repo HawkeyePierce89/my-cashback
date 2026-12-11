@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -750,5 +751,23 @@ class RuleEditorHolderTest {
         assertFalse(f.state.originalGone)
         assertFalse(f.state.month.monthExpired)
         assertTrue(f.state.canSave)
+    }
+
+    @Test
+    fun bankSuggestionsComeBackAfterAFailedRead() = runTest {
+        val driver = FailingDriver(inMemoryDriver())
+        val store = testStore(openDriver = { driver })
+        store.saveRule("Альфа-Банк", december)
+        driver.failing = true
+        val f = editor(store)
+        assertEquals(UiMessage.StorageFailure, f.state.message)
+        assertEquals(emptyList(), f.state.bank.suggestions)
+        f.holder.messageShown()
+        runCurrent()
+
+        driver.failing = false
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(listOf("Альфа-Банк"), f.state.bank.suggestions.map { it.name })
     }
 }

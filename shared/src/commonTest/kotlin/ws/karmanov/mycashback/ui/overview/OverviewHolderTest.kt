@@ -6,7 +6,12 @@ import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlCursor
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlPreparedStatement
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -23,6 +28,7 @@ import ws.karmanov.mycashback.ui.app.AppSession
 import ws.karmanov.mycashback.ui.common.UiMessage
 import ws.karmanov.mycashback.ui.testing.FailingDriver
 import ws.karmanov.mycashback.ui.testing.FakeClock
+import ws.karmanov.mycashback.ui.testing.HeldDispatcher
 import ws.karmanov.mycashback.ui.testing.inMemoryDriver
 import ws.karmanov.mycashback.ui.testing.testStore
 import kotlin.test.Test
@@ -355,7 +361,7 @@ class OverviewHolderTest {
     }
 
     @Test
-    fun aFailedFirstReadIsRetriedByTheNextQuery() = runTest {
+    fun aFailedFirstReadRecoversAfterTheBackoff() = runTest {
         lateinit var driver: FailingDriver
         val store = testStore(openDriver = { FailingDriver(inMemoryDriver()).also { driver = it } })
         store.save("Альфа", december)
@@ -365,17 +371,125 @@ class OverviewHolderTest {
         val f = fixture(store)
         assertEquals(UiMessage.StorageFailure, f.state.message)
         assertFalse(f.state.loaded)
+        assertFalse(f.state.firstLoadDone)
         f.holder.messageShown()
 
-        // The shown month was still resolved, so the next query reads the overview again.
+        // Still failing through the next retries: the streak is not reported again.
+        advanceTimeBy(1_000 + 2_000 + 1)
+        runCurrent()
+        assertNull(f.state.message)
+        assertFalse(f.state.loaded)
+
+        // The reads come back by themselves after the next backoff, without any user action.
         driver.failing = false
-        f.holder.onQueryChange("такси")
-        advanceTimeBy(SEARCH_DEBOUNCE_MILLIS + 1)
+        advanceTimeBy(4_000)
         runCurrent()
         assertNull(f.state.message)
         assertTrue(f.state.loaded)
+        assertFalse(f.state.isEmpty)
         assertEquals(december, f.state.month)
         assertEquals(listOf("Такси"), f.state.titles())
+    }
+
+    @Test
+    fun aFailingOverviewReadReportsOnceAndShowsDataAgainAfterTheBackoff() = runTest {
+        lateinit var driver: FailingDriver
+        val store = testStore(openDriver = { FailingDriver(inMemoryDriver()).also { driver = it } })
+        store.save("Альфа", december, "taxi")
+        store.save("Альфа", december, "pharmacies")
+        val f = fixture(store)
+
+        driver.failing = true
+        f.holder.onQueryChange("так")
+        advanceTimeBy(SEARCH_DEBOUNCE_MILLIS + 1)
+        runCurrent()
+        assertEquals(UiMessage.StorageFailure, f.state.message)
+        f.holder.messageShown()
+
+        advanceTimeBy(1_000 + 2_000 + 4_000 + 1)
+        runCurrent()
+        assertNull(f.state.message, "one message per failure streak")
+
+        driver.failing = false
+        advanceTimeBy(8_000)
+        runCurrent()
+        assertNull(f.state.message)
+        assertEquals(listOf("Такси"), f.state.titles())
+    }
+
+    @Test
+    fun anEmptyDatabaseIsNeverLoadedAsNonEmptyWhileTheReadsArriveOneByOne() = runTest {
+        val states = loadStepByStep(seed = {})
+
+        assertTrue(states.last().loaded)
+        assertTrue(states.last().isEmpty)
+        assertTrue(states.none { it.loaded && !it.isEmpty }, "the list layout is never shown for an empty database")
+        assertTrue(states.none { it.firstLoadDone && !it.isEmpty })
+        assertLoadedOnlyAfterBothReads(states)
+    }
+
+    @Test
+    fun aDatabaseWithRulesIsNeverLoadedAsEmptyWhileTheReadsArriveOneByOne() = runTest {
+        val states = loadStepByStep(seed = { save("Альфа", december) })
+
+        assertTrue(states.last().loaded)
+        assertEquals(listOf("Такси"), states.last().titles())
+        assertTrue(states.none { it.loaded && (it.isEmpty || it.groups.isEmpty()) }, "neither the empty state nor an empty list")
+        assertTrue(states.none { it.firstLoadDone && it.isEmpty })
+        assertLoadedOnlyAfterBothReads(states)
+    }
+
+    /**
+     * Builds the overview on a store whose dispatcher is held from the holder's construction, lets the
+     * held store work run one block at a time, and returns every recorded state.
+     */
+    private suspend fun TestScope.loadStepByStep(seed: suspend CashbackStore.() -> Unit): List<OverviewState> {
+        val held = HeldDispatcher(StandardTestDispatcher(testScheduler))
+        val store = testStore(dispatcher = held)
+        val states = mutableListOf<OverviewState>()
+        store.seed()
+        held.hold()
+        val session = AppSession(store, FakeClock(LocalDate(2026, 12, 11)), backgroundScope)
+        val holder = OverviewHolder(store, session, backgroundScope, hasScreenshotSource = false)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { holder.state.toList(states) }
+        runCurrent()
+        assertTrue(held.heldCount > 0, "the reads wait for the store")
+        var steps = 0
+        while (held.releaseOne()) {
+            runCurrent()
+            states += holder.state.value
+            assertTrue(++steps < 1_000, "the reads settle")
+        }
+        return states
+    }
+
+    private fun assertLoadedOnlyAfterBothReads(states: List<OverviewState>) {
+        val first = states.indexOfFirst { it.loaded }
+        assertTrue(first >= 0, "the overview loads")
+        assertTrue(states[first].banksLoaded && states[first].monthLoaded)
+        assertTrue(states.take(first).none { it.firstLoadDone }, "nothing is shown before both reads")
+        assertTrue(states.drop(first).all { it.firstLoadDone })
+    }
+
+    @Test
+    fun theEmptyStateFollowsTheBanksAfterTheFirstLoad() = runTest {
+        val f = fixture()
+        assertTrue(f.state.loaded)
+        assertTrue(f.state.isEmpty)
+
+        f.store.save("Альфа", december)
+        runCurrent()
+        assertTrue(f.state.loaded)
+        assertFalse(f.state.isEmpty)
+        assertEquals(listOf("Альфа"), f.state.bankNames())
+
+        val bank = f.store.banks().first().single()
+        assertIs<StoreResult.Ok<*>>(f.store.deleteBank(bank.id))
+        runCurrent()
+        assertTrue(f.state.loaded)
+        assertTrue(f.state.firstLoadDone)
+        assertTrue(f.state.isEmpty)
+        assertTrue(f.state.groups.isEmpty())
     }
 
     @Test

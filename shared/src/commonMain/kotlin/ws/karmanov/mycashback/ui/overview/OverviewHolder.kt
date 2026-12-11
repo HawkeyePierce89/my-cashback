@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -27,6 +26,7 @@ import ws.karmanov.mycashback.data.CategoryGroup
 import ws.karmanov.mycashback.data.MonthOverview
 import ws.karmanov.mycashback.ui.app.AppSession
 import ws.karmanov.mycashback.ui.common.UiMessage
+import ws.karmanov.mycashback.ui.common.recoverReads
 
 /** How long the search waits after the last keystroke before it queries the store. */
 const val SEARCH_DEBOUNCE_MILLIS: Long = 300
@@ -44,9 +44,12 @@ enum class MonthChoice { CURRENT, NEXT }
  * @property query the search text as typed; the shown groups follow it after a debounce.
  * @property groups the category groups of [month] that match the applied query.
  * @property banksWithoutRules the banks with no rule in [month] (the hint); not filtered by the query.
- * @property isEmpty there are no banks at all (the empty state).
+ * @property isEmpty there are no banks at all (the empty state); meaningful once [banksLoaded].
  * @property noResults a non-blank query matched no group.
- * @property loaded the first overview of the shown month has arrived.
+ * @property banksLoaded the bank list (which decides [isEmpty]) has arrived.
+ * @property monthLoaded the overview of the shown month has arrived; a new shown month starts unloaded.
+ * @property firstLoadDone [loaded] has been true at least once; the screen shows only its title bar
+ *   before that, so neither the empty state nor the list is shown on a guess.
  * @property message something to tell the user, until [OverviewHolder.messageShown].
  */
 data class OverviewState(
@@ -58,9 +61,14 @@ data class OverviewState(
     val banksWithoutRules: List<Bank> = emptyList(),
     val isEmpty: Boolean = false,
     val noResults: Boolean = false,
-    val loaded: Boolean = false,
+    val banksLoaded: Boolean = false,
+    val monthLoaded: Boolean = false,
+    val firstLoadDone: Boolean = false,
     val message: UiMessage? = null,
 ) {
+    /** Both reads have delivered: the bank list and the overview of the shown month. */
+    val loaded: Boolean get() = banksLoaded && monthLoaded
+
     /** Which of the two months is shown. */
     val monthChoice: MonthChoice get() = if (month == currentMonth) MonthChoice.CURRENT else MonthChoice.NEXT
 }
@@ -86,8 +94,8 @@ sealed interface AddDecision {
  * asked for it through [showMonth]). It falls back to the current month when the next month loses
  * its last rule while shown, and when the current month moves past it.
  *
- * Store failures never crash: they set [OverviewState.message] to [UiMessage.StorageFailure]. A
- * failed overview read is retried on the next query or month change.
+ * Store failures never crash: they set [OverviewState.message] to [UiMessage.StorageFailure], once
+ * per failure streak, and every read is subscribed again after a backoff ([recoverReads]).
  *
  * @param hasScreenshotSource whether imports are available, which decides where "add" leads.
  */
@@ -117,8 +125,8 @@ class OverviewHolder(
         resolveShownMonth().launchIn(scope)
         overviewOfShownMonth().launchIn(scope)
         store.banks()
-            .onEach { banks -> _state.update { it.copy(isEmpty = banks.isEmpty()) } }
-            .catch { reportFailure() }
+            .recoverReads(onFailure = ::reportFailure)
+            .onEach { banks -> _state.update { it.copy(isEmpty = banks.isEmpty(), banksLoaded = true).withFirstLoad() } }
             .launchIn(scope)
     }
 
@@ -170,13 +178,10 @@ class OverviewHolder(
     private fun resolveShownMonth(): Flow<Unit> {
         val availability = session.currentMonth.flatMapLatest { current ->
             store.monthsWithRulesFlow(current)
+                // A failed first read still resolves the shown month, so the overview is read instead
+                // of the screen staying blank while the months are retried.
+                .recoverReads(fallback = { emptySet() }, onFailure = ::reportFailure)
                 .map { months -> current to months }
-                // A failed read still resolves the shown month, so the overview is read (and retried
-                // by the next query) instead of the screen staying blank until the month changes.
-                .catch {
-                    reportFailure()
-                    emit(current to emptySet())
-                }
         }
         return combine(availability, selectedMonth) { (current, months), selected ->
             val next = current.plusMonth()
@@ -197,8 +202,8 @@ class OverviewHolder(
             shownMonth.value = shown
             _state.update {
                 // A new month starts unloaded, so the screen never shows one month's lines under another's title.
-                val loaded = it.loaded && it.month == shown
-                it.copy(month = shown, currentMonth = current, nextMonthAvailable = nextAvailable, loaded = loaded)
+                val monthLoaded = it.monthLoaded && it.month == shown
+                it.copy(month = shown, currentMonth = current, nextMonthAvailable = nextAvailable, monthLoaded = monthLoaded)
             }
         }
     }
@@ -212,8 +217,8 @@ class OverviewHolder(
             .distinctUntilChanged()
             .flatMapLatest { (month, query) ->
                 store.overview(month, query)
+                    .recoverReads(onFailure = ::reportFailure)
                     .onEach { overview -> show(overview, query) }
-                    .catch { reportFailure() }
             }
     }
 
@@ -225,10 +230,12 @@ class OverviewHolder(
                 groups = overview.groups,
                 banksWithoutRules = overview.banksWithoutRules,
                 noResults = query.isNotBlank() && overview.groups.isEmpty(),
-                loaded = true,
-            )
+                monthLoaded = true,
+            ).withFirstLoad()
         }
     }
+
+    private fun OverviewState.withFirstLoad(): OverviewState = if (loaded && !firstLoadDone) copy(firstLoadDone = true) else this
 
     private fun reportFailure() {
         _state.update { it.copy(message = UiMessage.StorageFailure) }
