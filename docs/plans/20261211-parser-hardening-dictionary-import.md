@@ -316,11 +316,11 @@ All of this stage stays inside `:core`, which remains pure Kotlin. There are thr
 
 ### Task 8: Verify acceptance criteria
 
-- [ ] Run `./gradlew :core:allTests :shared:allTests` (JVM and iOS simulator).
-- [ ] Run `./gradlew :androidApp:assembleDebug` and the README `xcodebuild` iOS simulator build.
-- [ ] Run `./gradlew :core:dependencies --configuration jvmRuntimeClasspath`: only the Kotlin stdlib and kotlinx-datetime. `core/build.gradle.kts` dependencies are unchanged.
-- [ ] Check the parser-hardening cases against stage 1. In a temporary worktree of `master`, outside the repository tree, copy in the new parser-level synthetic fixtures and add a throwaway commonTest that runs each case through stage 1 code (`CashbackParser.parse`, `mergeImports` of per-page `parse`, or the internal `LineClassifier.classify`) and prints the result. Remove the worktree afterwards.
-- [ ] Positive regression cases: each one is a "Required" result of the ticket's parser-hardening section, and its stage 1 result must differ from the required one:
+- [x] Run `./gradlew :core:allTests :shared:allTests` (JVM and iOS simulator).
+- [x] Run `./gradlew :androidApp:assembleDebug` and the README `xcodebuild` iOS simulator build.
+- [x] Run `./gradlew :core:dependencies --configuration jvmRuntimeClasspath`: only the Kotlin stdlib and kotlinx-datetime. `core/build.gradle.kts` dependencies are unchanged.
+- [x] Check the parser-hardening cases against stage 1. In a temporary worktree of `master`, outside the repository tree, copy in the new parser-level synthetic fixtures and add a throwaway commonTest that runs each case through stage 1 code (`CashbackParser.parse`, `mergeImports` of per-page `parse`, or the internal `LineClassifier.classify`) and prints the result. Remove the worktree afterwards.
+- [x] Positive regression cases: each one is a "Required" result of the ticket's parser-hardening section, and its stage 1 result must differ from the required one:
   - R1 `wrap-stacked-tile`: "Связь, интернет и телевидение = 5", "Аптеки = 3";
   - R2 `wrap-one-line-entry`: "Связь, интернет и телевидение = 5";
   - R3 `wrap-percent-on-continuation`: "Связь, интернет и ТВ = 5";
@@ -332,14 +332,14 @@ All of this stage stays inside `:core`, which remains pure Kotlin. There are thr
   - R9 `condition-in-name`: "Такси = 5";
   - R10 the two-page import with a dimmed second page: page 2 entries not selected (stage 1 via `mergeImports`: selected);
   - R11 `two-letter-names`: "ЖД = 3".
-- [ ] Negative controls and preserved behaviour must give their expected result on both stage 1 and the new code:
+- [x] Negative controls and preserved behaviour must give their expected result on both stage 1 and the new code:
   - `wrap-caption-not-merged` and `wrap-boundary-split`;
   - `rows-selectable` and every stage 1 fixture;
   - "Товары до дома 5%" keeps its name; "Такси до 5%" is upTo; "до 3000" without currency stays in the name;
   - "Кэшбак 5%" and "Кэшбэк на такси 5%" stay entries;
   - "ЖК" and "Ок" are noise;
   - a single page keeps its stage 1 selection.
-- [ ] No coverage tool exists and none may be added. Instead, review that every new rule, constant and public function has a direct test.
+- [x] No coverage tool exists and none may be added. Instead, review that every new rule, constant and public function has a direct test.
 
 ### Task 9: Update documentation
 
