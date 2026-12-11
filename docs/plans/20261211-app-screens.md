@@ -479,24 +479,24 @@ The editor and confirmation holders observe `session.currentMonth`.
 - Create: `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/importing/{ImportLauncher.kt,ImportConfirmationHolder.kt}`
 - Create: `shared/src/commonTest/kotlin/ws/karmanov/mycashback/ui/importing/{ImportConfirmationHolderTest.kt,ImportEndToEndTest.kt,FakeScreenshotSource.kt}`
 
-- [ ] add `ImportLauncher`: pick, then `CashbackImport.entries`, then one of "nothing recognised", the confirmation (entries stored in `PendingImports`) or a message. It also collects `deliveredPages`.
-- [ ] confirmation rows:
+- [x] add `ImportLauncher`: pick, then `CashbackImport.entries`, then one of "nothing recognised", the confirmation (entries stored in `PendingImports`) or a message. It also collects `deliveredPages`.
+- [x] confirmation rows:
   - a stable row id;
   - the original OCR text (`recognizedName`, kept separately);
   - the editable category selection;
   - the percent and "up to";
   - `checked = selected`;
   - a marker: tolerant ("check"), new or none
-- [ ] intents:
+- [x] intents:
   - toggle a row;
   - edit a row through the same picker and percent field;
   - remove a row;
   - add a row by hand (with no recognised name);
   - change the bank and the month (the same fields as the editor)
-- [ ] warn when `bankHasRules(bank, month)`. Disable saving when no row is checked, the bank name is empty or no month is selected.
-- [ ] on save, call `saveImport` with only the checked rows as `ConfirmedEntry`. The success result carries the month for the overview request.
-- [ ] track `dirty` and add `requestLeave()`, `confirmLeave()` and `cancelLeave()`, the same leave action used by every back path. Apply the drafts-across-a-month-change rule.
-- [ ] write tests:
+- [x] warn when `bankHasRules(bank, month)`. Disable saving when no row is checked, the bank name is empty or no month is selected.
+- [x] on save, call `saveImport` with only the checked rows as `ConfirmedEntry`. The success result carries the month for the overview request.
+- [x] track `dirty` and add `requestLeave()`, `confirmLeave()` and `cancelLeave()`, the same leave action used by every back path. Apply the drafts-across-a-month-change rule.
+- [x] write tests:
   - the initial checks come from `selected`;
   - edit, remove and add;
   - the replace warning;
@@ -505,8 +505,8 @@ The editor and confirmation holders observe `session.currentMonth`.
   - the empty import gives "nothing recognised";
   - an expired month across a year boundary;
   - the launcher with a fake source for pages, cancelled and failed
-- [ ] write an end-to-end test on the real fixtures (`rows-selectable` and `tiles-2col`, Vision and Paddle): pages → `CashbackImport.entries` → holder → save → the overview for that month contains exactly the checked categories for the bank
-- [ ] run `./gradlew allTests` - must pass before task 12
+- [x] write an end-to-end test on the real fixtures (`rows-selectable` and `tiles-2col`, Vision and Paddle): pages → `CashbackImport.entries` → holder → save → the overview for that month contains exactly the checked categories for the bank
+- [x] run `./gradlew allTests` - must pass before task 12
 
 ### Task 12: Bank screen and banks list holders
 
