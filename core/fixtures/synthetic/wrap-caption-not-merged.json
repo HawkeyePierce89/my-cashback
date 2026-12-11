@@ -1,0 +1,16 @@
+{
+  "engine": "synthetic",
+  "description": "A list row \"Такси\" / \"5%\" with a smaller, dimmed caption directly under the name, and a row \"Аптеки\" / \"3%\". The caption is a name candidate but differs in height and brightness, so it does not join the name and, unpaired, is dropped.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "Такси", "box": {"left": 0.04, "top": 0.05, "right": 0.2, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "5%", "box": {"left": 0.9, "top": 0.051, "right": 0.95, "bottom": 0.064}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Начисляется раз в месяц", "box": {"left": 0.04, "top": 0.068, "right": 0.36, "bottom": 0.078}, "confidence": 0.99, "brightness": 0.5},
+    {"text": "Аптеки", "box": {"left": 0.04, "top": 0.12, "right": 0.23, "bottom": 0.135}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "3%", "box": {"left": 0.9, "top": 0.121, "right": 0.95, "bottom": 0.134}, "confidence": 0.99, "brightness": 0.8}
+  ],
+  "entries": [
+    {"name": "Такси", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Аптеки", "percent": "3", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}

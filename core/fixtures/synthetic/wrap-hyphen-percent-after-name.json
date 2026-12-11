@@ -1,0 +1,14 @@
+{
+  "engine": "synthetic",
+  "description": "A word broken by a line-break hyphen before the percentage: \"Развле- 5%\" / \"чения\". The parts join without a space.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "Развле- 5%", "box": {"left": 0.04, "top": 0.05, "right": 0.3, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "чения", "box": {"left": 0.04, "top": 0.07, "right": 0.18, "bottom": 0.085}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Такси 2%", "box": {"left": 0.04, "top": 0.12, "right": 0.22, "bottom": 0.135}, "confidence": 0.99, "brightness": 0.8}
+  ],
+  "entries": [
+    {"name": "Развлечения", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Такси", "percent": "2", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}

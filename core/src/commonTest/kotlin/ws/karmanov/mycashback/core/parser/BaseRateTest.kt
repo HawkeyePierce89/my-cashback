@@ -1,5 +1,6 @@
 package ws.karmanov.mycashback.core.parser
 
+import ws.karmanov.mycashback.core.category.CategoryDictionary
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -16,7 +17,9 @@ class BaseRateTest {
 
     @Test
     fun everyDocumentedKeyIsABaseRate() {
-        for (key in listOf("все покупки", "на все", "на все покупки", "остальные покупки", "все остальное", "все остальные покупки", "прочие покупки", "любые покупки")) {
+        val documented = setOf("все покупки", "на все", "на все покупки", "остальные покупки", "все остальное", "все остальные покупки", "прочие покупки", "любые покупки")
+        assertEquals(documented, CategoryDictionary.baseRateKeys)
+        for (key in CategoryDictionary.baseRateKeys) {
             assertTrue(isBaseRate(key), key)
         }
     }

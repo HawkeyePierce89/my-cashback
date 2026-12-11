@@ -1,0 +1,15 @@
+{
+  "engine": "synthetic",
+  "description": "A list with a monetary limit inside an entry line (\"Такси 5% до 3000 ₽\") and a standalone limit caption under a row. The limit is removed from the name and the caption is dropped as noise.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "Такси 5% до 3000 ₽", "box": {"left": 0.04, "top": 0.05, "right": 0.5, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Аптеки", "box": {"left": 0.04, "top": 0.1, "right": 0.26, "bottom": 0.115}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "3%", "box": {"left": 0.9, "top": 0.101, "right": 0.95, "bottom": 0.114}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "не более 5 000 р. в мес.", "box": {"left": 0.04, "top": 0.12, "right": 0.4, "bottom": 0.13}, "confidence": 0.99, "brightness": 0.5}
+  ],
+  "entries": [
+    {"name": "Такси", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Аптеки", "percent": "3", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}

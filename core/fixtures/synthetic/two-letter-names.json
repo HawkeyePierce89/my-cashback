@@ -1,0 +1,17 @@
+{
+  "engine": "synthetic",
+  "description": "A list with two-letter names. \"ЖД\" is a dictionary alias and pairs with its percentage; \"ЖК\" is not, so it stays an icon fragment and its percentage finds no name.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "ЖД", "box": {"left": 0.04, "top": 0.05, "right": 0.12, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "3%", "box": {"left": 0.9, "top": 0.051, "right": 0.95, "bottom": 0.064}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "ЖК", "box": {"left": 0.04, "top": 0.1, "right": 0.12, "bottom": 0.115}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "2%", "box": {"left": 0.9, "top": 0.101, "right": 0.95, "bottom": 0.114}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Такси", "box": {"left": 0.04, "top": 0.15, "right": 0.23, "bottom": 0.165}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "5%", "box": {"left": 0.9, "top": 0.151, "right": 0.95, "bottom": 0.164}, "confidence": 0.99, "brightness": 0.8}
+  ],
+  "entries": [
+    {"name": "ЖД", "percent": "3", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Такси", "percent": "5", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}

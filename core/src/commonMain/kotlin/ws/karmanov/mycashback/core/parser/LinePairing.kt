@@ -19,7 +19,7 @@ internal enum class StackDirection { NAME_ABOVE, PERCENT_ABOVE }
 internal data class Pairing(val pairs: List<LinePair>, val direction: StackDirection)
 
 /**
- * Geometric pairing of standalone name candidates with bare percentages (parser step 7).
+ * Geometric pairing of standalone name candidates with bare percentages (parser step 5).
  *
  * The shape predicates [sameRow] and [stacks] are also used by [ColumnRegions] to decide which name
  * candidates are pairable before regions exist; they are defined only here.

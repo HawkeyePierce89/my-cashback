@@ -1,0 +1,13 @@
+{
+  "engine": "synthetic",
+  "description": "Negative boundary: two 40 px name lines 22 px apart (0.55 of the line height) above their percentage. They do not join, so the percentage pairs with the nearer lower line and the upper line is dropped.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "Связь, интернет", "box": {"left": 0.04, "top": 0.05, "right": 0.4, "bottom": 0.07}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "и телевидение", "box": {"left": 0.04, "top": 0.081, "right": 0.3, "bottom": 0.101}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "5%", "box": {"left": 0.04, "top": 0.111, "right": 0.09, "bottom": 0.131}, "confidence": 0.99, "brightness": 0.8}
+  ],
+  "entries": [
+    {"name": "и телевидение", "percent": "5", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}

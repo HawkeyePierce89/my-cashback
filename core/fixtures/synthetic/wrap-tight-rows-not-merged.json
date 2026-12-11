@@ -1,0 +1,17 @@
+{
+  "engine": "synthetic",
+  "description": "Negative: two single-word list rows set tightly (30 px lines 14 px apart, under half the line height), each with its own right-aligned percentage, and a third row read as one line. Each row keeps its own percentage; nothing joins.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "Такси", "box": {"left": 0.04, "top": 0.05, "right": 0.2, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "5%", "box": {"left": 0.85, "top": 0.05, "right": 0.92, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Аптеки", "box": {"left": 0.04, "top": 0.072, "right": 0.23, "bottom": 0.087}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "3%", "box": {"left": 0.85, "top": 0.072, "right": 0.92, "bottom": 0.087}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "Кино 7%", "box": {"left": 0.04, "top": 0.094, "right": 0.22, "bottom": 0.109}, "confidence": 0.99, "brightness": 0.8}
+  ],
+  "entries": [
+    {"name": "Такси", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Аптеки", "percent": "3", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Кино", "percent": "7", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}

@@ -1,5 +1,7 @@
 package ws.karmanov.mycashback.core.parser
 
+import ws.karmanov.mycashback.core.category.CategoryDictionary
+
 /**
  * Turns one OCR pass over a cashback screenshot into cashback entries.
  *
@@ -8,33 +10,41 @@ package ws.karmanov.mycashback.core.parser
  * 2. find percentages, split lines with several of them, and classify each segment as a
  *    self-contained entry, a bare percentage, a name candidate or noise (see [LineClassifier]);
  * 3. derive column regions so that no pairing crosses a tile boundary (see [ColumnRegions]);
- * 4. pair name candidates with bare percentages inside each region (see [LinePairing]); unpaired
+ * 4. join names wrapped onto two or three lines inside one region into one name candidate or entry
+ *    (see [NameContinuation]); the merged segments keep the regions of step 3;
+ * 5. pair name candidates with bare percentages inside each region (see [LinePairing]); unpaired
  *    lines are dropped, which removes headings, buttons and captions;
- * 5. flag the base rate (see [BASE_RATE_KEYS]);
- * 6. sort into reading order (see [readingOrder]);
- * 7. mark selection from brightness: dimmed entries are kept but not selected (see [SelectionClassifier]);
- * 8. remove duplicates: identity is `(key, percent)`, and the first entry in reading order wins
- *    together with its flags and display name.
+ * 6. flag the base rate (see [isBaseRate]);
+ * 7. sort into reading order (see [readingOrder]);
+ * 8. concatenate the pages of one import in page order (see [parsePages]);
+ * 9. mark selection from brightness once over every entry of the import: dimmed entries are kept but
+ *    not selected (see [SelectionClassifier]). A page holding only dimmed rows is therefore told
+ *    apart from a page holding only selected ones;
+ * 10. for a single page ([parse]), remove duplicates: identity is `(key, percent)`, and the first
+ *    entry in reading order wins together with its flags and display name.
  *
  * Nothing throws: odd input yields an empty list or a partial result.
  */
-object CashbackParser {
+internal object CashbackParser {
 
     /** The cashback entries on [page], in reading order, without duplicates. */
-    fun parse(page: OcrPage): List<CashbackEntry> {
-        val segments = LineClassifier.classify(page)
-        val lineHeight = medianLineHeight(segments)
-        val entries = readingOrder(parsedEntries(segments, lineHeight), lineHeight)
-        val selected = SelectionClassifier.selected(entries.map { it.brightness })
-        return entries.zip(selected, ParsedEntry::toEntry).distinctBy { it.key to it.percent }
-    }
+    fun parse(page: OcrPage): List<CashbackEntry> =
+        parsePages(listOf(page)).distinctBy { it.key to it.percent }
 
     /**
-     * Merges the entries of several screenshots of one import: the pages are concatenated in order
-     * and only the first entry of each `(key, percent)` identity is kept, with its flags.
+     * The cashback entries of every page of one import: each page in reading order, the pages in
+     * the given order, duplicates included. Selection is decided once over all of them, so the
+     * brightness of every screenshot of the import counts.
      */
-    fun mergeImports(pages: List<List<CashbackEntry>>): List<CashbackEntry> =
-        pages.flatten().distinctBy { it.key to it.percent }
+    fun parsePages(pages: List<OcrPage>): List<CashbackEntry> {
+        val entries = pages.flatMap { page ->
+            val segments = LineClassifier.classify(page)
+            val lineHeight = medianLineHeight(segments)
+            readingOrder(parsedEntries(segments, lineHeight), lineHeight)
+        }
+        val selected = SelectionClassifier.selected(entries.map { it.brightness })
+        return entries.zip(selected, ParsedEntry::toEntry)
+    }
 }
 
 /**
@@ -55,10 +65,12 @@ internal data class ParsedEntry(
     fun toEntry(selected: Boolean) = CashbackEntry(name, key, percent, upTo, selected, baseRate)
 }
 
-/** Pipeline steps 3–5 over classified [segments]: every entry, in no particular order, duplicates included. */
-internal fun parsedEntries(segments: List<Segment>, lineHeight: Double): List<ParsedEntry> {
-    val layout = ColumnRegions.layout(segments, lineHeight)
-    val pairing = LinePairing.pair(segments, layout.regionOf, lineHeight)
+/** Pipeline steps 3–6 over classified [classified] segments: every entry, in no particular order, duplicates included. */
+internal fun parsedEntries(classified: List<Segment>, lineHeight: Double): List<ParsedEntry> {
+    val layout = ColumnRegions.layout(classified, lineHeight)
+    val continuation = NameContinuation.merge(classified, layout.regionOf)
+    val segments = continuation.segments
+    val pairing = LinePairing.pair(segments, continuation.regionOf, lineHeight)
 
     val selfContained = segments.mapNotNull { segment ->
         val kind = segment.kind as? SegmentKind.Entry ?: return@mapNotNull null
@@ -82,10 +94,10 @@ internal fun parsedEntries(segments: List<Segment>, lineHeight: Double): List<Pa
     return selfContained + paired
 }
 
-/** The median height of [segments], or 0 when there are none. */
+/** The median height of [segments] other than word tails, or 0 when there are none. */
 internal fun medianLineHeight(segments: List<Segment>): Double {
-    if (segments.isEmpty()) return 0.0
-    val heights = segments.map { it.rect.height }.sorted()
+    val heights = segments.filter { it.kind !is SegmentKind.WordTail }.map { it.rect.height }.sorted()
+    if (heights.isEmpty()) return 0.0
     val middle = heights.size / 2
     return if (heights.size % 2 == 1) heights[middle] else (heights[middle - 1] + heights[middle]) / 2
 }
@@ -111,9 +123,9 @@ internal fun readingOrder(entries: List<ParsedEntry>, lineHeight: Double): List<
     return rows.flatMap { row -> row.sortedBy { it.rect.left } }
 }
 
-private fun union(a: Rect, b: Rect) = Rect(
-    left = minOf(a.left, b.left),
-    top = minOf(a.top, b.top),
-    right = maxOf(a.right, b.right),
-    bottom = maxOf(a.bottom, b.bottom),
-)
+/**
+ * Whether the category with comparison key [key] is the base rate (parser step 6): one of the alias
+ * keys of [CategoryDictionary.BASE_RATE_ID]. "Все покупки", "ВСЕ поКупки" and "На всё" match;
+ * "Все для дома" does not.
+ */
+internal fun isBaseRate(key: String): Boolean = key in CategoryDictionary.baseRateKeys

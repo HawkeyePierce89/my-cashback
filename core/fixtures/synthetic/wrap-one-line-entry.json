@@ -1,0 +1,14 @@
+{
+  "engine": "synthetic",
+  "description": "A self-contained entry whose name wraps: \"5% Связь, интернет\" with \"и телевидение\" under the name part (not under the percentage). The continuation joins the entry.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "5% Связь, интернет", "box": {"left": 0.04, "top": 0.05, "right": 0.4, "bottom": 0.065}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "и телевидение", "box": {"left": 0.1, "top": 0.07, "right": 0.38, "bottom": 0.085}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "3% Аптеки", "box": {"left": 0.04, "top": 0.12, "right": 0.25, "bottom": 0.135}, "confidence": 0.99, "brightness": 0.8}
+  ],
+  "entries": [
+    {"name": "Связь, интернет и телевидение", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Аптеки", "percent": "3", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}

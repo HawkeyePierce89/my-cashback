@@ -22,6 +22,20 @@ class SyntheticFixturesTest {
         "duplicates",
         "light-theme-selection",
         "dark-theme-single-group",
+        "generic-word-percent",
+        "limits-in-name",
+        "condition-in-name",
+        "two-letter-names",
+        "wrap-stacked-tile",
+        "wrap-one-line-entry",
+        "wrap-percent-on-continuation",
+        "wrap-hyphen",
+        "wrap-hyphen-percent-after-name",
+        "wrap-three-lines",
+        "wrap-caption-not-merged",
+        "wrap-boundary-join",
+        "wrap-boundary-split",
+        "wrap-tight-rows-not-merged",
     )
 
     @Test

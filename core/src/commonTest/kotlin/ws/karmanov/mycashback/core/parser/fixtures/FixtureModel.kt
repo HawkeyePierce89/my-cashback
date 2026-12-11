@@ -44,6 +44,30 @@ data class FixtureInput(
     val entries: List<ExpectedEntry>? = null,
 )
 
+/** An expected entry of an import fixture: the fields of `ImportedEntry` except the key. */
+@Serializable
+data class ExpectedImportEntry(
+    val categoryId: String?,
+    val displayName: String,
+    val recognizedName: String,
+    val percent: String,
+    val upTo: Boolean,
+    val selected: Boolean,
+    val baseRate: Boolean,
+    val match: String,
+)
+
+/**
+ * An import fixture, `imports/<case>.json`: the OCR [pages] of one import (inputs without entries)
+ * and the [entries] `CashbackImport.entries` must return for them.
+ */
+@Serializable
+data class ImportFixture(
+    val description: String,
+    val pages: List<FixtureInput>,
+    val entries: List<ExpectedImportEntry>,
+)
+
 /** Hand-written expected entries for a real shot, `real/<shot>.expected.json`. */
 @Serializable
 data class FixtureExpected(val entries: List<ExpectedEntry>)
@@ -88,5 +112,11 @@ object Fixtures {
     fun synthetic(): Map<String, FixtureInput> = files
         .filterKeys { it.startsWith("synthetic/") }
         .map { (path, text) -> path.removePrefix("synthetic/").removeSuffix(".json") to json.decodeFromString<FixtureInput>(text) }
+        .toMap()
+
+    /** Import fixtures by case name. */
+    fun imports(): Map<String, ImportFixture> = files
+        .filterKeys { it.startsWith("imports/") }
+        .map { (path, text) -> path.removePrefix("imports/").removeSuffix(".json") to json.decodeFromString<ImportFixture>(text) }
         .toMap()
 }

@@ -12,7 +12,7 @@ import kotlin.jvm.JvmInline
  * @property selected whether the category is selected (not dimmed) on the screenshot.
  * @property baseRate whether this is the base rate for all other purchases ("Все покупки").
  */
-data class CashbackEntry(
+internal data class CashbackEntry(
     val name: String,
     val key: String,
     val percent: Percent,
