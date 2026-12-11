@@ -6,7 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
@@ -21,7 +21,9 @@ import ws.karmanov.mycashback.data.createCashbackStore
 import ws.karmanov.mycashback.data.db.CashbackDatabase
 import ws.karmanov.mycashback.ui.app.AppClock
 import ws.karmanov.mycashback.ui.app.AppContainer
-import ws.karmanov.mycashback.ui.importing.ScreenshotResult
+import ws.karmanov.mycashback.ui.importing.PickResult
+import ws.karmanov.mycashback.ui.importing.RecognitionResult
+import ws.karmanov.mycashback.ui.importing.Screenshot
 import ws.karmanov.mycashback.ui.importing.ScreenshotSource
 import kotlin.test.assertIs
 
@@ -52,14 +54,21 @@ class TestClock(var date: LocalDate) : AppClock {
     override fun today(): LocalDate = date
 }
 
+/** A screenshot of the [TestScreenshotSource], recognised as [page]. */
+class TestScreenshot(val page: OcrPage) : Screenshot
+
 /**
- * A [ScreenshotSource] whose picker always returns [pages] at once, so the real launcher recognises
- * them and keeps the entries in [AppContainer.pendingImports] for the confirmation.
+ * A [ScreenshotSource] whose picker always returns one screenshot per page of [pages] at once and
+ * recognises each as its page, so the real import session reads the entries and keeps them in
+ * [AppContainer.pendingImports] for the confirmation.
  */
 class TestScreenshotSource(private val pages: List<OcrPage>) : ScreenshotSource {
-    override suspend fun pickScreenshots(): ScreenshotResult = ScreenshotResult.Pages(pages)
+    override suspend fun pickScreenshots(limit: Int): PickResult = PickResult.Picked(pages.map(::TestScreenshot))
 
-    override val deliveredPages: Flow<List<OcrPage>> = MutableSharedFlow()
+    override suspend fun recognise(screenshot: Screenshot): RecognitionResult =
+        RecognitionResult.Page((screenshot as TestScreenshot).page)
+
+    override val delivered: Flow<List<Screenshot>> = emptyFlow()
 }
 
 /** A container on [store] and [clock], with [source] as the screenshot source (none hides the import). */

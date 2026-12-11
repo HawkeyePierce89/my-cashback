@@ -222,7 +222,7 @@ Decisions made in this plan:
 - Modify: `ui/app/{AppContainer,AppNavigation}.kt`, `ui/overview/*`, `ui/common/UiMessage.kt`, `ui/app/Messages.kt`, `strings.xml`
 - Modify: `shared/src/commonTest/.../importing/{FakeScreenshotSource,ImportEndToEndTest}.kt`; Create: `ImportSessionTest.kt`, `ScreenshotInboxTest.kt`
 
-- [ ] New contract. Delivered imports need the same recognition and progress path as picks, so the delivered flow carries screenshot handles instead of pages:
+- [x] New contract. Delivered imports need the same recognition and progress path as picks, so the delivered flow carries screenshot handles instead of pages:
   ```kotlin
   interface Screenshot // an opaque platform handle
   interface ScreenshotSource {
@@ -232,8 +232,8 @@ Decisions made in this plan:
   }
   ```
   `ScreenshotFailure` keeps `IMAGE_UNREADABLE` and `RECOGNITION_FAILED`.
-- [ ] `ScreenshotInbox` is a hot, buffered stream with no replay and `offer(list)`. Both platform sources expose it as `delivered`. In this stage nothing offers to it, so the share-target stage only adds a producer.
-- [ ] `ImportSession(source, pendingImports, scope)` lives in `AppContainer`, scoped to the process, so it survives Android Activity recreation. It replaces `ImportLauncher`.
+- [x] `ScreenshotInbox` is a hot, buffered stream with no replay and `offer(list)`. Both platform sources expose it as `delivered`. In this stage nothing offers to it, so the share-target stage only adds a producer.
+- [x] `ImportSession(source, pendingImports, scope)` lives in `AppContainer`, scoped to the process, so it survives Android Activity recreation. It replaces `ImportLauncher`.
   - Its states: `Idle`, `Picking`, `TooMany(selected, limit)`, `Recognising(index, total)` and `Finished(outcome, prefill)`.
   - `pick(prefill)` runs only from `Idle`.
   - A result above `MAX_SCREENSHOTS = 10` becomes `TooMany` before any `recognise` call. `pickAgain()` re-opens the picker, and `cancel()` returns to `Idle`.
@@ -243,14 +243,14 @@ Decisions made in this plan:
   - Empty entries map to `NothingRecognised`, and otherwise `Confirm(importId)`.
   - `consume()` is called once navigation has acted.
   - Delivered lists go through the same path, queued while another import runs.
-- [ ] UI at the navigation root:
+- [x] UI at the navigation root:
   - a modal progress dialog with "Распознаём скриншот {i} из {n}", a progress indicator and "Отмена"; system back and the iOS back dispatch cancel too;
   - the too-many dialog ("Можно выбрать не больше {limit} скриншотов. Выбрано: {n}.", "Выбрать снова" and "Отмена");
   - the existing "Ничего не распознано" dialog with "Ввести вручную".
 
   `Finished(Confirm)` navigates through `navigateFrom`. Cancelling or leaving returns to the screen the user was on.
-- [ ] `FakeScreenshotSource`: a queue of pick results and per-screenshot results that can each be held on a `CompletableDeferred`, plus a recorded list of `recognise` calls. The apps still pass `null`, so the entry point stays hidden.
-- [ ] `ImportSessionTest`:
+- [x] `FakeScreenshotSource`: a queue of pick results and per-screenshot results that can each be held on a `CompletableDeferred`, plus a recorded list of `recognise` calls. The apps still pass `null`, so the entry point stays hidden.
+- [x] `ImportSessionTest`:
   - progress for 3 screenshots;
   - cancel during the second one: no further `recognise` call and no confirmation;
   - `IMAGE_UNREADABLE`, `RECOGNITION_FAILED` and a thrown exception;
@@ -259,8 +259,8 @@ Decisions made in this plan:
   - 11 screenshots from a "fallback picker that ignores the limit" give `TooMany` with zero `recognise` calls, then `pickAgain` with 3 succeeds;
   - a cancelled picker;
   - a delivered list.
-- [ ] `ScreenshotInboxTest`: buffering before collection, and no replay to a later collector. Update `ImportEndToEndTest` and the iOS UI tests that used `ImportLauncher`.
-- [ ] Run the gates. They must pass before Task 8.
+- [x] `ScreenshotInboxTest`: buffering before collection, and no replay to a later collector. Update `ImportEndToEndTest` and the iOS UI tests that used `ImportLauncher`.
+- [x] Run the gates. They must pass before Task 8.
 
 ### Task 8: Android model files, licences, ABIs and ONNX Runtime
 

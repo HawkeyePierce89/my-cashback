@@ -88,7 +88,7 @@ class NavigationTest {
 
     @Test
     fun systemBackOnADirtyConfirmationAsksAndOnACleanOneLeaves() = runAppTest {
-        // The picker result goes through the real launcher, which keeps the entries in PendingImports.
+        // The picked screenshots go through the real import session, which keeps the entries in PendingImports.
         val source = TestScreenshotSource(listOf(ocrPage("5% Такси", "3% Аптеки")))
         setContent { App(container(source)) }
         openConfirmation()

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.datetime.YearMonth
 import ws.karmanov.mycashback.data.CashbackStore
+import ws.karmanov.mycashback.ui.importing.ImportSession
 import ws.karmanov.mycashback.ui.importing.PendingImports
 import ws.karmanov.mycashback.ui.importing.ScreenshotSource
 
@@ -17,7 +18,7 @@ import ws.karmanov.mycashback.ui.importing.ScreenshotSource
  *
  * @param screenshotSource where imports come from; null hides the import entry point, and "add"
  *   opens the manual editor directly.
- * @param scope runs the session's background work for the life of the container.
+ * @param scope runs the session's and the import's background work for the life of the container.
  */
 class AppContainer(
     val store: CashbackStore,
@@ -28,6 +29,12 @@ class AppContainer(
     val session: AppSession = AppSession(store, clock, scope)
 
     val pendingImports: PendingImports = PendingImports()
+
+    /**
+     * The screenshot import, for the life of the container, so a running import survives Android
+     * Activity recreation; null when there is no [screenshotSource].
+     */
+    val importSession: ImportSession? = screenshotSource?.let { ImportSession(it, pendingImports, scope) }
 
     private val _requestedOverviewMonth = MutableStateFlow<YearMonth?>(null)
 

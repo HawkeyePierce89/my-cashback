@@ -6,7 +6,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
@@ -21,7 +20,10 @@ import androidx.navigation.toRoute
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.datetime.YearMonth
 import kotlinx.serialization.Serializable
 import ws.karmanov.mycashback.data.BankId
@@ -38,8 +40,10 @@ import ws.karmanov.mycashback.ui.editor.RuleEditorScreen
 import ws.karmanov.mycashback.ui.importing.ImportConfirmationEvent
 import ws.karmanov.mycashback.ui.importing.ImportConfirmationHolder
 import ws.karmanov.mycashback.ui.importing.ImportConfirmationScreen
-import ws.karmanov.mycashback.ui.importing.ImportLauncher
 import ws.karmanov.mycashback.ui.importing.ImportOutcome
+import ws.karmanov.mycashback.ui.importing.ImportSession
+import ws.karmanov.mycashback.ui.importing.ImportSessionDialogs
+import ws.karmanov.mycashback.ui.importing.ImportState
 import ws.karmanov.mycashback.ui.importing.NothingRecognisedDialog
 import ws.karmanov.mycashback.ui.overview.AddPrefill
 import ws.karmanov.mycashback.ui.overview.OverviewHolder
@@ -100,42 +104,34 @@ sealed interface Route {
 }
 
 /**
- * The navigation host and the app-wide effects that need it: the session's messages and the imports
- * delivered from outside the app ([ws.karmanov.mycashback.ui.importing.ScreenshotSource.deliveredPages]).
+ * The navigation host and the app-wide effects that need it: the session's messages and the
+ * screenshot import ([ws.karmanov.mycashback.ui.importing.ImportSession]) with its dialogs.
  */
 @Composable
 fun AppNavigation(container: AppContainer, navController: NavHostController = rememberNavController()) {
     var rootMessage by remember { mutableStateOf<UiMessage?>(null) }
     // The import that recognised nothing, for "enter by hand"; null when no dialog.
     var nothingRecognised by remember { mutableStateOf<NothingRecognised?>(null) }
-    val scope = rememberCoroutineScope()
-    val importLauncher = remember(container) {
-        container.screenshotSource?.let { ImportLauncher(it, container.pendingImports) }
-    }
-    // [from] is the screen the user picked the screenshots on, or null for a delivered import, which
-    // is not a tap on any screen and opens over whatever is on top.
-    val onImportOutcome by rememberUpdatedState { outcome: ImportOutcome, prefill: AddPrefill, from: NavBackStackEntry? ->
-        when (outcome) {
-            is ImportOutcome.Confirm -> {
-                val route = Route.ImportConfirmation.of(outcome.importId, prefill)
-                if (from != null) navController.navigateFrom(from, route) else navController.navigate(route)
-            }
-            ImportOutcome.NothingRecognised -> nothingRecognised = NothingRecognised(prefill, from)
-            ImportOutcome.Cancelled -> Unit
-            is ImportOutcome.Failed -> rootMessage = outcome.message
-        }
-    }
+    val importSession = container.importSession
 
     LaunchedEffect(container.session) { container.session.messages.collect { rootMessage = it } }
-    LaunchedEffect(importLauncher) { importLauncher?.delivered?.collect { onImportOutcome(it, AddPrefill(), null) } }
+    if (importSession != null) {
+        val importState by importSession.state.collectAsState()
+        ImportSessionDialogs(importState, importSession)
+        ImportOutcomeEffect(navController, importSession) { finished, top ->
+            when (val outcome = finished.outcome) {
+                is ImportOutcome.Confirm -> navController.navigateFrom(top, Route.ImportConfirmation.of(outcome.importId, finished.prefill))
+                ImportOutcome.NothingRecognised -> nothingRecognised = NothingRecognised(finished.prefill, top)
+                is ImportOutcome.Failed -> rootMessage = outcome.message
+            }
+        }
+    }
     MessageEffect(rootMessage) { rootMessage = null }
     nothingRecognised?.let { shown ->
         NothingRecognisedDialog(
             onEnterByHand = {
                 nothingRecognised = null
-                val route = Route.RuleEditor.new(shown.prefill)
-                val from = shown.from ?: navController.currentBackStackEntry
-                if (from != null) navController.navigateFrom(from, route)
+                navController.navigateFrom(shown.from, Route.RuleEditor.new(shown.prefill))
             },
             onDismiss = { nothingRecognised = null },
         )
@@ -144,7 +140,7 @@ fun AppNavigation(container: AppContainer, navController: NavHostController = re
     NavHost(navController = navController, startDestination = Route.Overview) {
         composable<Route.Overview> { entry ->
             val holder = rememberHolder { scope ->
-                OverviewHolder(container.store, container.session, scope, hasScreenshotSource = importLauncher != null)
+                OverviewHolder(container.store, container.session, scope, hasScreenshotSource = importSession != null)
             }
             val requestedMonth by container.requestedOverviewMonth.collectAsState()
             LaunchedEffect(requestedMonth) {
@@ -160,16 +156,7 @@ fun AppNavigation(container: AppContainer, navController: NavHostController = re
                     navController.navigateFrom(entry, Route.BankDetail(it.value, holder.state.value.month.toString()))
                 },
                 onOpenEditor = { navController.navigateFrom(entry, Route.RuleEditor.new(it)) },
-                onImport = importLauncher?.let { launcher ->
-                    { prefill ->
-                        scope.launch {
-                            val outcome = launcher.pick()
-                            // The picker covers the app; its result can arrive before the overview is
-                            // resumed again, and navigateFrom would drop the navigation then.
-                            entry.lifecycle.withResumed { onImportOutcome(outcome, prefill, entry) }
-                        }
-                    }
-                },
+                onImport = importSession?.let { session -> session::pick },
             )
         }
         composable<Route.Banks> { entry ->
@@ -270,8 +257,43 @@ private fun <T : Any> OutcomeEffect(
     }
 }
 
-/** An import that recognised nothing: its [prefill], and the screen it was picked on ([from]). */
-private data class NothingRecognised(val prefill: AddPrefill, val from: NavBackStackEntry?)
+/**
+ * Acts on a finished import of [session] once the screen on top of the back stack is resumed, then
+ * consumes it. The picker covers the app, and its result can arrive before the screen under it is
+ * resumed again; [navigateFrom] would drop the navigation then. The import runs for the life of the
+ * process, so a result reached during an Android Activity recreation is acted on by the new host.
+ * The screen on top is the one the user picked on, or for a delivered import whatever is shown.
+ */
+@Composable
+private fun ImportOutcomeEffect(
+    navController: NavHostController,
+    session: ImportSession,
+    onFinished: (ImportState.Finished, NavBackStackEntry) -> Unit,
+) {
+    val act by rememberUpdatedState(onFinished)
+    LaunchedEffect(navController, session) {
+        combine(session.state, navController.currentBackStackEntryFlow) { state, top ->
+            (state as? ImportState.Finished)?.let { it to top }
+        }.collectLatest { pair ->
+            val (finished, top) = pair ?: return@collectLatest
+            try {
+                top.lifecycle.withResumed { }
+            } catch (e: CancellationException) {
+                // The screen was destroyed while waiting: the next top acts instead, unless this
+                // effect itself is being cancelled.
+                currentCoroutineContext().ensureActive()
+                return@collectLatest
+            }
+            // Still the same import: a cancel or another effect may have consumed it meanwhile.
+            if (session.state.value != finished) return@collectLatest
+            act(finished, top)
+            session.consume()
+        }
+    }
+}
+
+/** An import that recognised nothing: its [prefill], and the screen on top when it finished ([from]). */
+private data class NothingRecognised(val prefill: AddPrefill, val from: NavBackStackEntry)
 
 /**
  * Navigates to [route] only while [entry] is the top of the back stack and resumed, and does nothing

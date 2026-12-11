@@ -25,6 +25,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -40,9 +41,13 @@ import ws.karmanov.mycashback.data.createCashbackStore
 import ws.karmanov.mycashback.ui.app.AppContainer
 import ws.karmanov.mycashback.ui.editor.EditorTags
 import ws.karmanov.mycashback.ui.editor.PickerTags
+import ws.karmanov.mycashback.ui.importing.FakeScreenshot
 import ws.karmanov.mycashback.ui.importing.FakeScreenshotSource
+import ws.karmanov.mycashback.ui.importing.ImportDialogTags
+import ws.karmanov.mycashback.ui.importing.PickResult
+import ws.karmanov.mycashback.ui.importing.Screenshot
 import ws.karmanov.mycashback.ui.importing.ImportTags
-import ws.karmanov.mycashback.ui.importing.ScreenshotResult
+import ws.karmanov.mycashback.ui.importing.screenshotsOf
 import ws.karmanov.mycashback.ui.overview.OverviewTags
 import ws.karmanov.mycashback.ui.testing.FakeClock
 import ws.karmanov.mycashback.ui.testing.inMemoryDriver
@@ -144,7 +149,7 @@ class MainPathsUiTest {
     fun theConfirmationSavesTheCheckedRowsOfARealScreenshot() = runComposeUiTest {
         val pages = realPages("rows-selectable", "vision")
         val entries = CashbackImport.entries(pages)
-        val source = FakeScreenshotSource(ScreenshotResult.Pages(pages))
+        val source = FakeScreenshotSource.ofPages(pages)
         setContent { App(AppContainer(store, clock, screenshotSource = source)) }
         openConfirmation()
 
@@ -165,7 +170,7 @@ class MainPathsUiTest {
     fun aDirtyConfirmationAsksBeforeTheBackArrowLeaves() = runComposeUiTest {
         val pages = realPages("rows-selectable", "vision")
         val firstSelected = CashbackImport.entries(pages).first().selected
-        val source = FakeScreenshotSource(ScreenshotResult.Pages(pages))
+        val source = FakeScreenshotSource.ofPages(pages)
         setContent { App(AppContainer(store, clock, screenshotSource = source)) }
         openConfirmation()
 
@@ -193,7 +198,7 @@ class MainPathsUiTest {
 
     @Test
     fun anUnchangedConfirmationLeavesAtOnce() = runComposeUiTest {
-        val source = FakeScreenshotSource(ScreenshotResult.Pages(realPages("rows-selectable", "vision")))
+        val source = FakeScreenshotSource.ofPages(realPages("rows-selectable", "vision"))
         setContent { App(AppContainer(store, clock, screenshotSource = source)) }
         openConfirmation()
 
@@ -213,7 +218,7 @@ class MainPathsUiTest {
             )
             assertIs<StoreResult.Ok<*>>(result)
         }
-        val source = FakeScreenshotSource(ScreenshotResult.Pages(realPages("rows-selectable", "vision")))
+        val source = FakeScreenshotSource.ofPages(realPages("rows-selectable", "vision"))
         setContent { App(AppContainer(store, clock, screenshotSource = source)) }
         awaitNode(hasContentDescription("Добавить категории для банка Бета"))
 
@@ -241,7 +246,7 @@ class MainPathsUiTest {
         awaitNode(hasText("Новое правило"))
         onNodeWithTag(EditorTags.BANK).performTextInput("Альфа")
 
-        source.deliver(pages)
+        source.deliver(screenshotsOf(pages))
         awaitNode(hasText("Проверьте категории"))
         onNodeWithTag(EditorTags.BANK).performTextInput("Тестбанк")
         awaitNode(hasTestTag(EditorTags.SAVE) and isEnabled())
@@ -256,7 +261,7 @@ class MainPathsUiTest {
     @Test
     fun aConfirmationSavedWhileADeliveredImportOpensDoesNotComeBack() = runComposeUiTest {
         val pages = realPages("rows-selectable", "vision")
-        val source = FakeScreenshotSource(ScreenshotResult.Pages(pages))
+        val source = FakeScreenshotSource.ofPages(pages)
         setContent { App(AppContainer(store, clock, screenshotSource = source)) }
         openConfirmation()
         onNodeWithTag(EditorTags.BANK).performTextInput("Тестбанк")
@@ -266,7 +271,7 @@ class MainPathsUiTest {
         // the delivered one opens over it and the save finishes underneath.
         mainClock.autoAdvance = false
         onNodeWithTag(EditorTags.SAVE).performClick()
-        source.deliver(pages)
+        source.deliver(screenshotsOf(pages))
         waitUntil(timeoutMillis = 10_000) { rulesOf("Тестбанк").isNotEmpty() }
         repeat(3) { mainClock.advanceTimeByFrame() }
         mainClock.autoAdvance = true
@@ -279,6 +284,77 @@ class MainPathsUiTest {
         // Leaving the delivered one goes back to the overview, not to the saved confirmation.
         awaitNode(hasText("Декабрь 2026"))
         awaitGone(hasText("Проверьте категории"))
+    }
+
+    // --- Recognition progress and the screenshot limit ---
+
+    @Test
+    fun theProgressDialogCountsTheScreenshotsAndCancelStaysOnTheOverview() = runComposeUiTest {
+        val page = realPages("rows-selectable", "vision").single()
+        val shots = List(2) { FakeScreenshot("shot-$it", page) }
+        val hold = CompletableDeferred<Unit>()
+        val source = FakeScreenshotSource(PickResult.Picked(shots))
+        source.hold(shots[1], hold)
+        setContent { App(AppContainer(store, clock, screenshotSource = source)) }
+        startImport()
+
+        awaitNode(hasText("Распознаём скриншот 2 из 2"))
+        onNodeWithTag(ImportDialogTags.PROGRESS_CANCEL).performClick()
+        awaitGone(hasText("Распознаём скриншот 2 из 2"))
+        hold.complete(Unit)
+        waitForIdle()
+
+        onNodeWithText("Пока нет ни одной категории кешбэка").assertIsDisplayed()
+        assertEquals(0, count(hasText("Проверьте категории")))
+        assertEquals<List<Screenshot>>(shots, source.recognised)
+    }
+
+    @Test
+    fun aBackGestureCancelsTheRecognition() = runComposeUiTest {
+        val back = BackGesture()
+        val shot = FakeScreenshot("shot", realPages("rows-selectable", "vision").single())
+        val hold = CompletableDeferred<Unit>()
+        val source = FakeScreenshotSource(PickResult.Picked(listOf(shot)))
+        source.hold(shot, hold)
+        setContent {
+            back.capture()
+            App(AppContainer(store, clock, screenshotSource = source))
+        }
+        awaitNode(hasText("Пока нет ни одной категории кешбэка"))
+        back.attach(this)
+        startImport()
+        awaitNode(hasText("Распознаём скриншот 1 из 1"))
+
+        back.complete(this)
+        awaitGone(hasText("Распознаём скриншот 1 из 1"))
+        hold.complete(Unit)
+        waitForIdle()
+        onNodeWithText("Пока нет ни одной категории кешбэка").assertIsDisplayed()
+        assertEquals(0, count(hasText("Проверьте категории")))
+    }
+
+    @Test
+    fun moreThanTheLimitAsksToPickAgain() = runComposeUiTest {
+        val pages = realPages("rows-selectable", "vision")
+        val source = FakeScreenshotSource.ofPages(pages)
+        source.queuePick(PickResult.Picked(List(11) { FakeScreenshot("shot-$it", pages.single()) }))
+        source.queuePick(PickResult.Picked(List(11) { FakeScreenshot("again-$it", pages.single()) }))
+        setContent { App(AppContainer(store, clock, screenshotSource = source)) }
+        startImport()
+
+        awaitNode(hasText("Можно выбрать не больше 10 скриншотов. Выбрано: 11."))
+        assertEquals(emptyList(), source.recognised)
+        onNodeWithText("Выбрать снова").performClick()
+        waitUntil(timeoutMillis = 10_000) { source.picksMade == 2 }
+        awaitNode(hasText("Можно выбрать не больше 10 скриншотов. Выбрано: 11."))
+        onNodeWithText("Отмена").performClick()
+        awaitGone(hasText("Можно выбрать не больше 10 скриншотов. Выбрано: 11."))
+        onNodeWithText("Пока нет ни одной категории кешбэка").assertIsDisplayed()
+
+        // The next pick (the default one) is within the limit.
+        startImport()
+        awaitNode(hasText("Проверьте категории"))
+        assertEquals(1, source.recognised.size)
     }
 
     // --- The back gesture (the path the iOS edge swipe takes) ---
@@ -320,7 +396,7 @@ class MainPathsUiTest {
     @Test
     fun aBackGestureOnADirtyConfirmationAsksAndOnACleanOneLeaves() = runComposeUiTest {
         val back = BackGesture()
-        val source = FakeScreenshotSource(ScreenshotResult.Pages(realPages("rows-selectable", "vision")))
+        val source = FakeScreenshotSource.ofPages(realPages("rows-selectable", "vision"))
         setContent {
             back.capture()
             App(AppContainer(store, clock, screenshotSource = source))
@@ -462,12 +538,17 @@ class MainPathsUiTest {
 
     /** From the empty overview: "add", then "from screenshots", up to the confirmation screen. */
     private fun ComposeUiTest.openConfirmation() {
+        startImport()
+        awaitNode(hasText("Проверьте категории"))
+        awaitNode(hasTestTag(ImportTags.check(0)))
+    }
+
+    /** From the empty overview: "add", then "from screenshots". */
+    private fun ComposeUiTest.startImport() {
         awaitNode(hasText("Пока нет ни одной категории кешбэка"))
         onNodeWithTag(OverviewTags.ADD).performClick()
         awaitNode(hasText("Из скриншотов"))
         onNodeWithText("Из скриншотов").performClick()
-        awaitNode(hasText("Проверьте категории"))
-        awaitNode(hasTestTag(ImportTags.check(0)))
     }
 }
 

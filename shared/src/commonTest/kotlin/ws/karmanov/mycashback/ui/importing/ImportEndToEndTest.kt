@@ -11,6 +11,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
 import ws.karmanov.mycashback.core.importing.CashbackImport
 import ws.karmanov.mycashback.ui.app.AppSession
+import ws.karmanov.mycashback.ui.overview.AddPrefill
 import ws.karmanov.mycashback.ui.testing.FakeClock
 import ws.karmanov.mycashback.ui.testing.realPages
 import ws.karmanov.mycashback.ui.testing.testStore
@@ -20,8 +21,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * Real screenshots through the whole import: pages → [CashbackImport.entries] → [ImportLauncher] →
- * [ImportConfirmationHolder] → save → the overview of the month.
+ * Real screenshots through the whole import: a pick → [ImportSession] recognising each screenshot →
+ * [CashbackImport.entries] → [ImportConfirmationHolder] → save → the overview of the month.
  */
 class ImportEndToEndTest {
     private val december = YearMonth(2026, 12)
@@ -51,8 +52,14 @@ class ImportEndToEndTest {
 
         val pages = realPages(shot, engine)
         val pending = PendingImports()
-        val launcher = ImportLauncher(FakeScreenshotSource(ScreenshotResult.Pages(pages)), pending)
-        val outcome = assertIs<ImportOutcome.Confirm>(launcher.pick(), "$shot.$engine")
+        val source = FakeScreenshotSource.ofPages(pages)
+        val importSession = ImportSession(source, pending, backgroundScope)
+        importSession.pick(AddPrefill())
+        runCurrent()
+        val finished = assertIs<ImportState.Finished>(importSession.state.value, "$shot.$engine")
+        val outcome = assertIs<ImportOutcome.Confirm>(finished.outcome, "$shot.$engine")
+        assertEquals(pages.size, source.recognised.size, "$shot.$engine")
+        importSession.consume()
         assertEquals(CashbackImport.entries(pages), pending[outcome.importId], "$shot.$engine")
 
         val holder = ImportConfirmationHolder(store, session, backgroundScope, pending, outcome.importId)

@@ -48,25 +48,21 @@ import ws.karmanov.mycashback.ui.editor.PercentInput
 import ws.karmanov.mycashback.ui.editor.UpToSwitch
 import ws.karmanov.mycashback.ui.resources.Res
 import ws.karmanov.mycashback.ui.resources.action_cancel
-import ws.karmanov.mycashback.ui.resources.action_close
 import ws.karmanov.mycashback.ui.resources.action_save
 import ws.karmanov.mycashback.ui.resources.ic_add
 import ws.karmanov.mycashback.ui.resources.ic_delete
 import ws.karmanov.mycashback.ui.resources.import_add_row
 import ws.karmanov.mycashback.ui.resources.import_duplicate
-import ws.karmanov.mycashback.ui.resources.import_enter_by_hand
 import ws.karmanov.mycashback.ui.resources.import_marker_check
 import ws.karmanov.mycashback.ui.resources.import_marker_new
 import ws.karmanov.mycashback.ui.resources.import_missing
 import ws.karmanov.mycashback.ui.resources.import_no_rows_checked
-import ws.karmanov.mycashback.ui.resources.import_nothing_title
 import ws.karmanov.mycashback.ui.resources.import_recognized
 import ws.karmanov.mycashback.ui.resources.import_replace_confirm
 import ws.karmanov.mycashback.ui.resources.import_replace_title
 import ws.karmanov.mycashback.ui.resources.import_row_remove
 import ws.karmanov.mycashback.ui.resources.import_row_save
 import ws.karmanov.mycashback.ui.resources.import_title
-import ws.karmanov.mycashback.ui.resources.message_nothing_recognised
 
 /** Test tags of the import confirmation. */
 object ImportTags {
@@ -289,23 +285,4 @@ private fun Badge(text: String, warning: Boolean) {
     ) {
         Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
     }
-}
-
-/**
- * The screenshots were read but held no cashback category: tells the user so and offers to enter
- * the rules by hand.
- */
-@Composable
-fun NothingRecognisedDialog(onEnterByHand: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.import_nothing_title)) },
-        text = { Text(stringResource(Res.string.message_nothing_recognised)) },
-        confirmButton = {
-            TextButton(onClick = onEnterByHand) { Text(stringResource(Res.string.import_enter_by_hand)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_close)) }
-        },
-    )
 }

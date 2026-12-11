@@ -15,7 +15,6 @@ import kotlinx.datetime.YearMonth
 import ws.karmanov.mycashback.core.category.CategoryDictionary
 import ws.karmanov.mycashback.core.category.MatchKind
 import ws.karmanov.mycashback.core.importing.ImportedEntry
-import ws.karmanov.mycashback.core.parser.OcrPage
 import ws.karmanov.mycashback.core.parser.Percent
 import ws.karmanov.mycashback.data.CashbackStore
 import ws.karmanov.mycashback.data.CategoryCatalog
@@ -907,75 +906,6 @@ class ImportConfirmationHolderTest {
         assertEquals(january, f.state.month.selected)
         assertFalse(f.state.month.monthExpired)
         assertTrue(f.state.canSave)
-    }
-
-    // --- Launcher ---
-
-    @Test
-    fun theLauncherKeepsRecognisedPagesForTheConfirmation() = runTest {
-        val pages = ws.karmanov.mycashback.ui.testing.realPages("tiles-2col", "vision")
-        val source = FakeScreenshotSource(ScreenshotResult.Pages(pages))
-        val pending = PendingImports()
-        val launcher = ImportLauncher(source, pending)
-
-        val outcome = assertIs<ImportOutcome.Confirm>(launcher.pick())
-
-        assertEquals(1, source.picks)
-        assertEquals(ws.karmanov.mycashback.core.importing.CashbackImport.entries(pages), pending[outcome.importId])
-        val second = assertIs<ImportOutcome.Confirm>(launcher.pick())
-        assertTrue(second.importId != outcome.importId)
-    }
-
-    @Test
-    fun theLauncherReportsCancelAndFailure() = runTest {
-        val source = FakeScreenshotSource()
-        val pending = PendingImports()
-        val launcher = ImportLauncher(source, pending)
-
-        assertEquals(ImportOutcome.Cancelled, launcher.pick())
-
-        source.result = ScreenshotResult.Failed(ScreenshotFailure.IMAGE_UNREADABLE)
-        assertEquals(ImportOutcome.Failed(UiMessage.ScreenshotFailed(ScreenshotFailure.IMAGE_UNREADABLE)), launcher.pick())
-
-        source.result = ScreenshotResult.Failed(ScreenshotFailure.RECOGNITION_FAILED)
-        assertEquals(ImportOutcome.Failed(UiMessage.ScreenshotFailed(ScreenshotFailure.RECOGNITION_FAILED)), launcher.pick())
-
-        source.failure = IllegalStateException("picker crashed (test)")
-        assertEquals(ImportOutcome.Failed(UiMessage.ScreenshotFailed(ScreenshotFailure.RECOGNITION_FAILED)), launcher.pick())
-        assertEquals(4, source.picks)
-    }
-
-    @Test
-    fun anEmptyImportIsNothingRecognised() = runTest {
-        val blank = listOf(OcrPage(imageWidth = 1080, imageHeight = 2400, lines = emptyList()))
-        val source = FakeScreenshotSource(ScreenshotResult.Pages(blank))
-        val pending = PendingImports()
-        val launcher = ImportLauncher(source, pending)
-
-        assertEquals(ImportOutcome.NothingRecognised, launcher.pick())
-        assertEquals(ImportOutcome.NothingRecognised, launcher.fromPages(emptyList()))
-        // Nothing was kept: the next import gets the first id.
-        assertEquals(1L, pending.put(emptyList()))
-    }
-
-    @Test
-    fun deliveredPagesFollowTheSamePath() = runTest {
-        val source = FakeScreenshotSource()
-        val pending = PendingImports()
-        val launcher = ImportLauncher(source, pending)
-        val outcomes = mutableListOf<ImportOutcome>()
-        backgroundScope.launch { launcher.delivered.toList(outcomes) }
-        runCurrent()
-
-        source.deliver(ws.karmanov.mycashback.ui.testing.realPages("rows-dark", "paddle"))
-        source.deliver(emptyList())
-        runCurrent()
-
-        assertEquals(2, outcomes.size)
-        val confirm = assertIs<ImportOutcome.Confirm>(outcomes[0])
-        assertNotNull(pending[confirm.importId])
-        assertEquals(ImportOutcome.NothingRecognised, outcomes[1])
-        assertEquals(0, source.picks)
     }
 
     @Test
