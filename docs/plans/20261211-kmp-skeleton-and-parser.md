@@ -228,7 +228,7 @@ The core is tested on the JVM and on an iOS simulator target against six real OC
 - Create: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/month/ImportMonthTest.kt`
 - Modify: `core/build.gradle.kts`, `gradle/libs.versions.toml` (add kotlinx-datetime); delete `CoreInfo.kt` and `SmokeTest.kt`
 
-- [ ] write the tests first:
+- [x] write the tests first:
   - choices are always [current, next]
   - the default is the current month when the bank has no categories, even on the last day
   - 31-day month: day 21 → current, day 22 → next
@@ -237,8 +237,8 @@ The core is tested on the JVM and on an iOS simulator target against six real OC
   - February 2028 (29 days): day 19 → current, day 20 → next
   - December 2026, day 31 → default 2027-01, choices [2026-12, 2027-01]
   - December, early in the month → choices still roll over to January
-- [ ] implement `importMonthChoice` and `ImportMonthChoice`, with the boundary rule stated in KDoc
-- [ ] run `./gradlew :core:allTests`; it must pass
+- [x] implement `importMonthChoice` and `ImportMonthChoice`, with the boundary rule stated in KDoc
+- [x] run `./gradlew :core:allTests`; it must pass
 
 ### Task 5: Parser input model, percentages, segments, names and noise
 
