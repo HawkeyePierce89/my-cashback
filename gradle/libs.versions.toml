@@ -16,6 +16,10 @@ sqldelight = "2.4.1"
 kotlinxCoroutines = "1.11.0"
 # Test-only: runs the real Android factory and AndroidSqliteDriver on the host (:data androidHostTest).
 robolectric = "4.18.1"
+# The versions the Compose Multiplatform 1.13.0 release notes pair with it.
+composeMaterial3 = "1.13.0"
+jetbrainsLifecycle = "2.11.0"
+jetbrainsNavigation = "2.10.0"
 
 [libraries]
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }
@@ -33,6 +37,18 @@ kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-c
 # Test-only: runTest and test dispatchers for the suspend and Flow tests.
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+# Material 3 components, light and dark color schemes, 48 dp minimum touch targets (:shared).
+compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "composeMaterial3" }
+# The shared strings.xml and the generated Res accessors (:shared).
+compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
+# Test-only: runComposeUiTest for the Compose UI tests on the iOS simulator (:shared iosTest).
+compose-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "composeMultiplatform" }
+# Keeps each screen's state holder across Android configuration changes, scoped to its navigation entry.
+lifecycle-viewmodel-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "jetbrainsLifecycle" }
+# LifecycleStartEffect: one foreground signal on both platforms for the cleanup and month refresh.
+lifecycle-runtime-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "jetbrainsLifecycle" }
+# Back stack with type-safe routes, Android system back and predictive back, a ViewModelStore per entry.
+navigation-compose = { module = "org.jetbrains.androidx.navigation:navigation-compose", version.ref = "jetbrainsNavigation" }
 
 [plugins]
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

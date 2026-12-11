@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window theme. Light here, dark in values-night, so the window follows the system
+         setting until Compose draws its own Material 3 theme. -->
+    <style name="Theme.MyCashback" parent="@android:style/Theme.Material.Light.NoActionBar" />
+</resources>

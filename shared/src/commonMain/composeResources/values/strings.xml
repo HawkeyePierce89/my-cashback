@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- All app-authored text. Russian only, the default locale. -->
+<resources>
+    <!-- Months, nominative, January first: "Декабрь 2026". -->
+    <string-array name="month_names">
+        <item>Январь</item>
+        <item>Февраль</item>
+        <item>Март</item>
+        <item>Апрель</item>
+        <item>Май</item>
+        <item>Июнь</item>
+        <item>Июль</item>
+        <item>Август</item>
+        <item>Сентябрь</item>
+        <item>Октябрь</item>
+        <item>Ноябрь</item>
+        <item>Декабрь</item>
+    </string-array>
+
+    <!-- Percents: "5%", "до 7%". %1$s is the number. -->
+    <string name="percent_pattern">%1$s%</string>
+    <string name="percent_up_to">до</string>
+
+    <!-- Navigation. -->
+    <string name="nav_back">Назад</string>
+    <string name="nav_banks">Банки</string>
+
+    <!-- Screen titles. -->
+    <string name="banks_title">Банки</string>
+    <string name="editor_title_new">Новое правило</string>
+    <string name="editor_title_edit">Правило</string>
+    <string name="import_title">Проверьте категории</string>
+
+    <!-- Common actions. -->
+    <string name="action_save">Сохранить</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_delete">Удалить</string>
+    <string name="action_close">Закрыть</string>
+
+    <!-- Overview. -->
+    <string name="overview_empty">Пока нет ни одной категории кешбэка</string>
+    <string name="overview_empty_hint">Добавьте категории, которые банки дали на этот месяц.</string>
+    <string name="overview_add">Добавить</string>
+    <string name="overview_search">Категория или банк</string>
+    <string name="overview_search_clear">Очистить поиск</string>
+    <string name="overview_no_results">Ничего не найдено</string>
+    <string name="overview_hint">Нет категорий на этот месяц:</string>
+    <string name="overview_hint_add">Добавить категории для банка %1$s</string>
+    <!-- One overview line for screen readers: category, bank, percent ("Такси, Альфа, 5%"). -->
+    <string name="overview_line_description">%1$s, %2$s, %3$s</string>
+    <string name="overview_best">Лучшее предложение</string>
+    <string name="add_chooser_title">Добавить кешбэк</string>
+    <string name="add_chooser_import">Из скриншотов</string>
+    <string name="add_chooser_manual">Вручную</string>
+
+    <!-- Banks. -->
+    <string name="banks_empty">Банков пока нет</string>
+    <string name="bank_rules_empty">На этот месяц правил нет</string>
+    <string name="bank_add_rule">Добавить правило</string>
+    <string name="bank_rename">Переименовать банк</string>
+    <string name="bank_rename_title">Название банка</string>
+    <string name="bank_delete">Удалить банк</string>
+    <string name="bank_delete_title">Удалить банк «%1$s»?</string>
+    <string name="bank_delete_text">Все правила этого банка тоже будут удалены.</string>
+    <string name="rule_edit">Изменить правило «%1$s»</string>
+    <string name="rule_delete">Удалить правило «%1$s»</string>
+
+    <!-- Rule editor and the confirmation fields. -->
+    <string name="field_bank">Банк</string>
+    <string name="field_month">Месяц</string>
+    <string name="field_month_expired">Выбранный месяц уже прошёл. Выберите месяц заново.</string>
+    <string name="field_category">Категория</string>
+    <string name="field_category_placeholder">Выберите категорию</string>
+    <string name="field_percent">Процент</string>
+    <string name="field_percent_empty">Введите процент.</string>
+    <string name="field_percent_malformed">Введите число, например 5 или 1,5.</string>
+    <string name="field_percent_out_of_range">Процент должен быть больше 0 и не больше 100.</string>
+    <string name="field_up_to">Ставка «до»</string>
+    <string name="editor_replaces">Сохранение заменит правило «%1$s», %2$s.</string>
+    <string name="editor_original_gone">Это правило уже удалено.</string>
+    <string name="editor_save_as_new">Сохранить как новое</string>
+
+    <!-- Category picker. -->
+    <string name="picker_search">Название категории</string>
+    <string name="picker_new">Новая категория «%1$s»</string>
+    <string name="picker_match">Похоже на «%1$s»</string>
+    <string name="picker_drag_handle">Маркер перемещения</string>
+
+    <!-- Import confirmation. -->
+    <string name="import_replace_warning">У этого банка уже есть категории на выбранный месяц. Сохранение заменит их.</string>
+    <string name="import_recognized">Распознано: %1$s</string>
+    <string name="import_marker_check">Проверьте</string>
+    <string name="import_marker_new">Новая</string>
+    <string name="import_row_save">Сохранять «%1$s»</string>
+    <string name="import_row_remove">Удалить строку</string>
+    <string name="import_add_row">Добавить строку</string>
+    <string name="import_missing">Распознанные данные больше недоступны. Загрузите скриншоты ещё раз.</string>
+    <string name="import_nothing_title">Ничего не распознано</string>
+    <string name="import_enter_by_hand">Ввести вручную</string>
+
+    <!-- Leaving a screen with unsaved changes. -->
+    <string name="leave_title">Выйти без сохранения?</string>
+    <string name="leave_text">Изменения не сохранятся.</string>
+    <string name="leave_discard">Выйти</string>
+    <string name="leave_keep">Остаться</string>
+
+    <!-- Messages. -->
+    <string name="message_storage_failure">Не удалось обратиться к хранилищу. Ничего не изменено.</string>
+    <string name="message_month_not_writable">Этот месяц уже нельзя изменить: доступны только текущий и следующий.</string>
+    <string name="message_empty_bank_name">Введите название банка.</string>
+    <string name="message_bank_name_taken">Банк «%1$s» уже есть.</string>
+    <string name="message_bank_not_found">Банк не найден.</string>
+    <string name="message_rule_not_found">Правило не найдено.</string>
+    <string name="message_unknown_category">Такой категории нет в справочнике.</string>
+    <string name="message_empty_category_name">Введите название категории.</string>
+    <string name="message_invalid_entry">Строку %1$d нельзя сохранить. Ничего не сохранено.</string>
+    <string name="message_image_unreadable">Не удалось открыть скриншот.</string>
+    <string name="message_recognition_failed">Не удалось распознать текст на скриншоте.</string>
+    <string name="message_nothing_recognised">На скриншотах не найдено категорий кешбэка.</string>
+</resources>

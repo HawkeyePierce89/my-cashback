@@ -95,8 +95,8 @@ class OverviewSearchTest {
     }
 
     @Test
-    fun foldSearchLowerCasesFoldsYoAndCollapsesWhitespace() {
-        assertEquals("елка и кафе", foldSearch("  ЁЛКА \n и\tКафе "))
-        assertEquals("", foldSearch(" \t "))
+    fun searchFoldLowerCasesFoldsYoAndCollapsesWhitespace() {
+        assertEquals("елка и кафе", searchFold("  ЁЛКА \n и\tКафе "))
+        assertEquals("", searchFold(" \t "))
     }
 }

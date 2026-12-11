@@ -3,8 +3,6 @@ package ws.karmanov.mycashback.data
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.YearMonth
-import ws.karmanov.mycashback.core.category.MatchKind
-import ws.karmanov.mycashback.core.importing.ImportedEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -26,9 +24,9 @@ class SaveImportTest {
         val rules = store.rules(bank.id, CURRENT)
         assertEquals(
             listOf(
-                StoredRule(rules[0].id, "id:base_rate", "base_rate", "Всё остальное", "Все покупкки", "1", false, true, RuleSource.IMPORT),
-                StoredRule(rules[1].id, "id:taxi", "taxi", "Такси", "ТаКсИ", "5", true, false, RuleSource.IMPORT),
-                StoredRule(
+                StoredRuleSnapshot(rules[0].id, "id:base_rate", "base_rate", "Всё остальное", "Все покупкки", "1", false, true, RuleSource.IMPORT),
+                StoredRuleSnapshot(rules[1].id, "id:taxi", "taxi", "Такси", "ТаКсИ", "5", true, false, RuleSource.IMPORT),
+                StoredRuleSnapshot(
                     rules[2].id, "key:лунные прогулки", null, "Лунные прогулки", "Лунные прогулки", "4", false, false,
                     RuleSource.IMPORT,
                 ),
@@ -103,7 +101,7 @@ class SaveImportTest {
     @Test
     fun aKnownIdAndAnUnknownKeySpelledTheSameAreDifferentRules() = runTest {
         val store = testStore()
-        val unknownTaxi = entry("taxi", "3").copy(categoryId = null, displayName = "taxi", key = "taxi", match = MatchKind.UNKNOWN)
+        val unknownTaxi = ConfirmedEntry(CategoryChoice.FreeText("taxi"), "taxi", pct("3"), false)
         val bank = store.saveImport("Альфа", CURRENT, CURRENT, listOf(entry("Такси", "5"), unknownTaxi)).ok()
         assertEquals(listOf("id:taxi", "key:taxi"), store.rules(bank.id, CURRENT).map { it.identity })
     }
@@ -115,10 +113,11 @@ class SaveImportTest {
         val tinkoff = store.saveImport("Тинькофф", CURRENT, CURRENT, listOf(entry("Аптеки", "3"))).ok()
         val before = Snapshot.of(store, alfa, tinkoff)
 
-        val invalid: List<ImportedEntry> = listOf(
-            entry("Кафе", "4").copy(displayName = "  "),
-            entry("Лунные прогулки", "4").copy(key = " "),
-            entry("Такси", "4").copy(categoryId = "no_such_category"),
+        val invalid: List<ConfirmedEntry> = listOf(
+            entry("Кафе", "4").copy(category = CategoryChoice.FreeText("  ")),
+            entry("Лунные прогулки", "4").copy(category = CategoryChoice.FreeText(" !?. ")),
+            entry("Такси", "4").copy(category = CategoryChoice.Known("no_such_category")),
+            ConfirmedEntry(CategoryChoice.FreeText(""), recognizedName = null, pct("4"), upTo = false),
         )
         for (bad in invalid) {
             // An existing bank: its old rules survive the delete that ran before the invalid entry.
@@ -170,11 +169,14 @@ class SaveImportTest {
     }
 
     @Test
-    fun theBaseRateFlagComesFromTheCategoryIdNotTheEntry() = runTest {
+    fun theBaseRateFlagComesFromTheResolvedCategory() = runTest {
         val store = testStore()
         val alfa = store.saveImport(
             "Альфа", CURRENT, CURRENT,
-            listOf(entry("Такси", "5").copy(baseRate = true), entry("Все покупки", "1").copy(baseRate = false)),
+            listOf(
+                ConfirmedEntry(CategoryChoice.Known("taxi"), "Все покупки", pct("5"), false),
+                ConfirmedEntry(CategoryChoice.FreeText("все покупки"), "Такси", pct("1"), false),
+            ),
         ).ok()
         assertEquals(
             listOf("id:taxi" to false, "id:base_rate" to true),
@@ -183,14 +185,94 @@ class SaveImportTest {
     }
 
     @Test
-    fun everyGivenEntryIsStoredWhetherSelectedOrNot() = runTest {
-        // The caller passes only the entries the user confirmed; the store does not read `selected`.
+    fun anEditedUnknownCategoryTakesItsKeyFromTheEditedTextAndKeepsTheRecognisedName() = runTest {
         val store = testStore()
-        val alfa = store.saveImport(
+        val edited = ConfirmedEntry(CategoryChoice.FreeText("  Лунные   походы "), "Лунные прогулки", pct("4"), false)
+        val bank = store.saveImport("Альфа", CURRENT, CURRENT, listOf(edited)).ok()
+
+        val rule = store.rules(bank.id, CURRENT).single()
+        assertEquals(
+            StoredRuleSnapshot(rule.id, "key:лунные походы", null, "Лунные походы", "Лунные прогулки", "4", false, false, RuleSource.IMPORT),
+            rule,
+        )
+        // The edited row and an untouched row with the recognised name are different categories.
+        store.saveImport("Альфа", CURRENT, CURRENT, listOf(edited, entry("Лунные прогулки", "3"))).ok()
+        assertEquals(
+            listOf("key:лунные походы", "key:лунные прогулки"),
+            store.rules(bank.id, CURRENT).map { it.identity },
+        )
+    }
+
+    @Test
+    fun aKnownCategoryChosenInsteadOfTheRecognisedOneKeepsTheRecognisedName() = runTest {
+        val store = testStore()
+        val bank = store.saveImport(
             "Альфа", CURRENT, CURRENT,
-            listOf(entry("Такси", "5"), entry("Аптеки", "3").copy(selected = false)),
+            listOf(ConfirmedEntry(CategoryChoice.Known("pharmacies"), "Лунные прогулки", pct("3"), upTo = true)),
         ).ok()
-        assertEquals(listOf("Такси" to "5", "Аптеки" to "3"), store.ruleSummary(alfa.id, CURRENT))
+        val rule = store.rules(bank.id, CURRENT).single()
+        assertEquals(
+            StoredRuleSnapshot(rule.id, "id:pharmacies", "pharmacies", "Аптеки", "Лунные прогулки", "3", true, false, RuleSource.IMPORT),
+            rule,
+        )
+    }
+
+    @Test
+    fun aHandAddedRowHasNoRecognisedName() = runTest {
+        val store = testStore()
+        val bank = store.saveImport(
+            "Альфа", CURRENT, CURRENT,
+            listOf(
+                entry("Такси", "5"),
+                ConfirmedEntry(CategoryChoice.Known("pharmacies"), recognizedName = null, pct("3"), upTo = false),
+                ConfirmedEntry(CategoryChoice.FreeText("Лунные прогулки"), recognizedName = null, pct("2"), upTo = false),
+            ),
+        ).ok()
+        assertEquals(
+            listOf(
+                Triple("Такси", "Такси", RuleSource.IMPORT),
+                Triple("Аптеки", null, RuleSource.IMPORT),
+                Triple("Лунные прогулки", null, RuleSource.IMPORT),
+            ),
+            store.rules(bank.id, CURRENT).map { Triple(it.displayName, it.recognizedName, it.source) },
+        )
+    }
+
+    @Test
+    fun freeTextThatResolvesToAKnownCategoryGetsThatCategory() = runTest {
+        val store = testStore()
+        val bank = store.saveImport(
+            "Альфа", CURRENT, CURRENT,
+            listOf(
+                // An exact alias and a misspelled name.
+                ConfirmedEntry(CategoryChoice.FreeText("аптека"), "Лунные прогулки", pct("3"), false),
+                ConfirmedEntry(CategoryChoice.FreeText("Медицинскне клиники"), "Такси", pct("5"), false),
+            ),
+        ).ok()
+        val rules = store.rules(bank.id, CURRENT)
+        assertEquals(
+            listOf(
+                StoredRuleSnapshot(rules[0].id, "id:pharmacies", "pharmacies", "Аптеки", "Лунные прогулки", "3", false, false, RuleSource.IMPORT),
+                StoredRuleSnapshot(rules[1].id, "id:medicine", "medicine", "Медицина", "Такси", "5", false, false, RuleSource.IMPORT),
+            ),
+            rules,
+        )
+        // The store and the category picker agree on the identity.
+        val resolved = assertIs<CategoryResolution.Known>(CategoryCatalog.resolve("Медицинскне клиники"))
+        assertEquals("medicine", resolved.category.id)
+    }
+
+    @Test
+    fun freeTextAndAKnownIdOfTheSameCategoryCollapse() = runTest {
+        val store = testStore()
+        val bank = store.saveImport(
+            "Альфа", CURRENT, CURRENT,
+            listOf(
+                ConfirmedEntry(CategoryChoice.Known("taxi"), "Такси", pct("5"), false),
+                ConfirmedEntry(CategoryChoice.FreeText("такси"), null, pct("7"), false),
+            ),
+        ).ok()
+        assertEquals(listOf("Такси" to "7"), store.ruleSummary(bank.id, CURRENT))
     }
 }
 
@@ -199,7 +281,7 @@ data class Snapshot(
     val banks: List<Bank>,
     val counter: Long,
     val lastUsed: List<Long>,
-    val rules: List<List<StoredRule>>,
+    val rules: List<List<StoredRuleSnapshot>>,
 ) {
     companion object {
         suspend fun of(store: CashbackStore, vararg banks: Bank): Snapshot = Snapshot(
