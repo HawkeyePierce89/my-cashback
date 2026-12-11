@@ -156,14 +156,14 @@ Decisions made in this plan:
 - Create: `androidApp/src/androidTest/kotlin/ws/karmanov/mycashback/NavigationTest.kt`, `androidApp/src/androidTest/kotlin/ws/karmanov/mycashback/TestContainers.kt`
 - Create: `tools/android/connected-api26.sh`
 
-- [ ] Add `testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"` and the test-only dependencies listed in Context, including `androidTestImplementation(libs.sqldelight.android.driver)`, because `:data` keeps the driver as `implementation` and `AndroidSqliteDriver` is otherwise not visible to `androidApp/src/androidTest`. Tests build an `AppContainer` on an in-memory store (`createCashbackStore(openDriver = { AndroidSqliteDriver(schema, context, null) }, …)`) and a `FakeClock`-like clock. `:data`'s own dependency declarations do not change.
-- [ ] Write `tools/android/connected-api26.sh` as described in Development Approach: it resolves the AVD whose directory is `Medium_Phone_2.avd` (or `API26_AVD`), boots it, waits for `sys.boot_completed`, asserts `ro.build.version.sdk` is `26` on that serial and only then runs `connectedDebugAndroidTest` with `ANDROID_SERIAL` set. It exits non-zero if the AVD is not found, does not boot or reports another API level.
-- [ ] Write `NavigationTest` with `runComposeUiTest`:
+- [x] Add `testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"` and the test-only dependencies listed in Context, including `androidTestImplementation(libs.sqldelight.android.driver)`, because `:data` keeps the driver as `implementation` and `AndroidSqliteDriver` is otherwise not visible to `androidApp/src/androidTest`. Tests build an `AppContainer` on an in-memory store (`createCashbackStore(openDriver = { AndroidSqliteDriver(schema, context, null) }, …)`) and a `FakeClock`-like clock. `:data`'s own dependency declarations do not change.
+- [x] Write `tools/android/connected-api26.sh` as described in Development Approach: it resolves the AVD whose directory is `Medium_Phone_2.avd` (or `API26_AVD`), boots it, waits for `sys.boot_completed`, asserts `ro.build.version.sdk` is `26` on that serial and only then runs `connectedDebugAndroidTest` with `ANDROID_SERIAL` set. It exits non-zero if the AVD is not found, does not boot or reports another API level.
+- [x] Write `NavigationTest` with `runComposeUiTest`:
   - system back (`Espresso.pressBack` / `onBackPressedDispatcher.onBackPressed()`) on a dirty editor and on a dirty confirmation (fed through `PendingImports`) shows the discard dialog;
   - a double click on a bank row pushes one screen;
   - banks named `null` and `50%/#1?` round-trip into the editor;
   - `ActivityScenario.moveToState(CREATED → RESUMED)` with a moved clock runs the cleanup.
-- [ ] Run the gates plus `tools/android/connected-api26.sh` (the API 26 AVD `Medium_Phone_2.avd`, SDK asserted to be 26). They must pass before Task 5.
+- [x] Run the gates plus `tools/android/connected-api26.sh` (the API 26 AVD `Medium_Phone_2.avd`, SDK asserted to be 26). They must pass before Task 5.
 
 ### Task 5: Shared OCR building blocks in `:core`
 
