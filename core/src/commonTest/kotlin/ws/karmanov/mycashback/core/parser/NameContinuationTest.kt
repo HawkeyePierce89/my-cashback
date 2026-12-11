@@ -54,6 +54,21 @@ class NameContinuationTest {
     }
 
     @Test
+    fun subtitleWiderThanTheRowPlusItsFirstWordDoesNotJoin() {
+        // The geometry of the real "2% Все покупки" row and its caption, with a caption that is no noise phrase:
+        // every other condition holds, but "По" would have fitted after "Все покупки".
+        val names = mergedNames(pxLine("2% Все покупки", 40, 100, 330, 134), pxLine("По кредитной карте", 40, 140, 410, 168))
+        assertEquals(listOf("Все покупки", "По кредитной карте"), names)
+    }
+
+    @Test
+    fun widerLowerLineJoinsWhenItsFirstWordWouldNotHaveFitted() {
+        // "интернетом" takes about 227 of the lower line's 340 px; 120 + 227 px is more than 340 px.
+        val names = mergedNames(pxLine("Связь,", 40, 100, 160, 140), pxLine("интернетом и ТВ", 40, 145, 380, 185))
+        assertEquals(listOf("Связь, интернетом и ТВ"), names)
+    }
+
+    @Test
     fun overlappingBoxesDoNotJoin() {
         assertEquals(separate, mergedNames(upper, pxLine("и телевидение", 40, 130, 360, 170)))
     }
@@ -100,6 +115,12 @@ class NameContinuationTest {
     @Test
     fun twoPercentageBearingLinesDoNotJoin() {
         assertEquals(listOf("Такси", "Аптеки"), mergedNames(pxLine("Такси 5%", 40, 100, 300, 140), pxLine("Аптеки 3%", 40, 145, 300, 185)))
+    }
+
+    @Test
+    fun nameBetweenTwoEntriesJoinsOnlyOneOfThem() {
+        val result = parsed(pxLine("Такси 5%", 40, 100, 300, 140), pxLine("и каршеринг", 40, 145, 300, 185), pxLine("Аптеки 3%", 40, 190, 300, 230))
+        assertEquals(listOf("Такси и каршеринг" to "5", "Аптеки" to "3"), result)
     }
 
     @Test
@@ -207,6 +228,19 @@ class NameContinuationTest {
     @Test
     fun hyphenJoinsAnEntryWithPercentageAfterTheName() {
         assertEquals(listOf("Развлечения" to "5"), parsed(pxLine("Развле- 5%", 40, 100, 300, 140), pxLine("чения", 40, 145, 200, 185)))
+    }
+
+    @Test
+    fun hyphenOfAKnownCompoundNameIsKept() {
+        val cinema = parsed(pxLine("Онлайн-", 40, 100, 260, 140), pxLine("кинотеатры", 40, 145, 360, 185), pxLine("5%", 40, 200, 100, 240))
+        assertEquals(listOf("Онлайн-кинотеатры" to "5"), cinema)
+        val fitness = parsed(pxLine("Фитнес- 3%", 40, 100, 300, 140), pxLine("клубы", 40, 145, 200, 185))
+        assertEquals(listOf("Фитнес-клубы" to "3"), fitness)
+    }
+
+    @Test
+    fun hyphenIsDroppedWhenBothSpellingsAreUnknown() {
+        assertEquals(listOf("Абвгдежз" to "5"), parsed(pxLine("Абвг-", 40, 100, 200, 140), pxLine("дежз", 40, 145, 200, 185), pxLine("5%", 40, 200, 100, 240)))
     }
 
     @Test

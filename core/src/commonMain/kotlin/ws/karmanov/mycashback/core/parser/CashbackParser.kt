@@ -123,13 +123,6 @@ internal fun readingOrder(entries: List<ParsedEntry>, lineHeight: Double): List<
     return rows.flatMap { row -> row.sortedBy { it.rect.left } }
 }
 
-private fun union(a: Rect, b: Rect) = Rect(
-    left = minOf(a.left, b.left),
-    top = minOf(a.top, b.top),
-    right = maxOf(a.right, b.right),
-    bottom = maxOf(a.bottom, b.bottom),
-)
-
 /**
  * Whether the category with comparison key [key] is the base rate (parser step 6): one of the alias
  * keys of [CategoryDictionary.BASE_RATE_ID]. "Все покупки", "ВСЕ поКупки" and "На всё" match;

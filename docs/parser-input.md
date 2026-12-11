@@ -87,10 +87,11 @@ A summary of the classification rules that shape a name. The KDoc of each named 
   - the heights differ by a ratio of at most `MAX_CONTINUATION_HEIGHT_RATIO` (1.25);
   - their left edges or centres differ by at most `MAX_CONTINUATION_ALIGN_SHARE` (0.5) × the larger height. An entry is measured by its whole box and also by the slice holding its name;
   - their brightness differs by at most `MAX_CONTINUATION_BRIGHTNESS_DIFF` (0.10) when both have one;
-  - both are in the same column region.
+  - both are in the same column region;
+  - the first word of the lower line would not have fitted on the upper line: the lower line is not wider than the upper line plus that word (estimated from its share of the lower line's characters). A wrap only happens when the next word does not fit, so this keeps a subtitle under a list row ("2% Все покупки" / "По кредитной карте") out of the name.
 
   A chain has at most `MAX_CONTINUATION_LINES` (3) lines and at most one percentage-bearing line. When several lower fragments qualify, the smallest gap wins, then the smallest alignment offset. The joined name is the extracted names top to bottom, separated by one space. The percentage and the up-to flag come from the percentage-bearing line, wherever it is in the chain.
-- **Line-break hyphen.** When the name part of the upper line ends with a hyphen (`LINE_BREAK_HYPHENS`) right after a letter ("Развле-", "5% Развле-", "Развле- 5%"), the next fragment joins with no space: "Развле-" / "чения" gives "Развлечения". A dash after a space ("Кафе -" / "бар") is a separator, and the fragments join with a space.
+- **Line-break hyphen.** When the name part of the upper line ends with a hyphen (`LINE_BREAK_HYPHENS`) right after a letter ("Развле-", "5% Развле-", "Развле- 5%"), the next fragment joins with no space: "Развле-" / "чения" gives "Развлечения". A hyphen can also be a compound name's own one, where the line breaker wrapped the name: then the hyphen is kept when only the hyphenated spelling is a known category ("Онлайн-" / "кинотеатры" gives "Онлайн-кинотеатры", and "Фитнес-" / "клубы" gives "Фитнес-клубы"). When neither spelling is known, the hyphen is dropped. A dash after a space ("Кафе -" / "бар") is a separator, and the fragments join with a space.
 
 ## Fixture JSON
 
@@ -169,11 +170,11 @@ Fixtures live under `core/fixtures/`.
 
 - `description` says which import-level behaviour the case exercises.
 - `pages` are input objects in the synthetic format above, in import order, with their `lines` but without `entries`.
-- `entries` are the expected `ImportedEntry` values in output order (see [Import pipeline](import.md#importedentry)):
+- `entries` are the expected `ImportedEntry` values in output order, every field except `key` (see [Import pipeline](import.md#importedentry)):
   - `categoryId` is a dictionary id, or `null` for an unknown name;
   - `match` is `"EXACT"`, `"TOLERANT"` or `"UNKNOWN"`, and it is `"UNKNOWN"` exactly when `categoryId` is `null`;
   - `percent` is the canonical decimal string.
-- `FixtureFormatTest` checks that every import fixture parses, that its pages carry no `entries` and that every page box is valid. `ImportFixturesTest` runs each one through `CashbackImport.entries` and compares the whole list.
+- `FixtureFormatTest` checks that every import fixture parses, that its pages carry no `entries`, that every page box is valid and that every `match` is a known kind that is `"UNKNOWN"` exactly when `categoryId` is `null`. `ImportFixturesTest` runs each one through `CashbackImport.entries` and compares the whole list.
 
 ## Regenerating the real fixtures
 

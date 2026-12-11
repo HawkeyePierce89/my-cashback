@@ -140,6 +140,9 @@ class CategoryNormalizerTest {
         // "кафе" has 4 letters, so even a long misreading of it gets no allowance.
         assertUnknown("Кафее")
         assertUnknown("Кафеее")
+        // One edit from a 5-letter alias: a longer input ("Таксии", 6) or a longer alias ("музыка", 6) would allow it.
+        assertUnknown("Таксии")
+        assertUnknown("Музык")
     }
 
     @Test

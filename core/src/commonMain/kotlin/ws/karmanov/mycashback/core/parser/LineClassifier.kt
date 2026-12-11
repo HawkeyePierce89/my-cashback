@@ -13,6 +13,14 @@ internal data class Rect(
     val height: Double get() = bottom - top
 }
 
+/** The smallest rectangle holding both [a] and [b]. */
+internal fun union(a: Rect, b: Rect): Rect = Rect(
+    left = minOf(a.left, b.left),
+    top = minOf(a.top, b.top),
+    right = maxOf(a.right, b.right),
+    bottom = maxOf(a.bottom, b.bottom),
+)
+
 /** A sanitised OCR line: normalised text, a valid pixel box, and clamped confidence and brightness. */
 internal data class PageLine(
     val text: String,
@@ -254,7 +262,7 @@ private fun isGenericOnly(key: String): Boolean {
 }
 
 /**
- * Splits sanitised lines into segments and classifies them (parser steps 4 and 5).
+ * Splits sanitised lines into segments and classifies them (parser step 2).
  *
  * Splitting: a line with zero or one percentage is one segment. A line with two or more is split
  * into one segment per percentage. When the text before the first percentage has at least two
@@ -326,8 +334,6 @@ internal object LineClassifier {
                 SegmentKind.BarePercent(match.percent, match.upTo)
             }
         }
-        if (text.count { it.isLetter() } < MIN_ALIAS_CANDIDATE_LETTERS) return SegmentKind.Noise
-        if (isNoisePhrase(categoryKey(text))) return SegmentKind.Noise
         val name = stripQualifiers(text)
         val key = categoryKey(name)
         val letters = name.count { it.isLetter() }

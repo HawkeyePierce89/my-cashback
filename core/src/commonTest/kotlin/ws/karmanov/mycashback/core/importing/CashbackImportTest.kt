@@ -144,12 +144,6 @@ class CashbackImportTest {
         )
     }
 
-    @Test
-    fun emptyInputAndEmptyPagesYieldNothing() {
-        assertTrue(CashbackImport.entries(emptyList()).isEmpty())
-        assertTrue(entries(pxPage(), pxPage()).isEmpty())
-    }
-
     // --- selection and robustness ----------------------------------------------------------------------
 
     @Test

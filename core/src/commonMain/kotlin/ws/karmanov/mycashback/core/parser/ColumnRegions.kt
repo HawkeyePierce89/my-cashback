@@ -33,7 +33,7 @@ internal data class ColumnLayout(
 )
 
 /**
- * Derives column regions before any pairing (parser step 6), so that no pairing shape can cross a
+ * Derives column regions before any pairing (parser step 3), so that no pairing shape can cross a
  * tile boundary.
  *
  * 1. Pairable names: a name candidate is pairable when some bare percentage satisfies a

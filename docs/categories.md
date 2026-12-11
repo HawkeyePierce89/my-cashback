@@ -53,6 +53,16 @@ The `category/` source files:
 3. Bump `VERSION`.
 4. If the category merges or separates names that a bank could confuse, add a test for that next to the existing merge tests in `CategoryDictionaryTest`.
 
+### What the parser reads from the data
+
+The parser reads the dictionary too, so a data change can change parser output:
+
+- Adding or removing a `base_rate` alias changes which names the parser flags as the base rate. Update the expected key sets in `CategoryDictionaryTest.baseRateKeysAreTheStageOneSpellings` and `BaseRateTest.everyDocumentedKeyIsABaseRate` in the same commit.
+- An alias whose key has two letters ("ЖД", "ТВ") makes that two-letter text a name candidate instead of noise (see [Parser input](parser-input.md#how-names-are-read)).
+- When a wrapped name breaks at a hyphen, the parser keeps the hyphen only when the hyphenated spelling is a known category, so a hyphenated alias ("Онлайн-кинотеатры") also decides how such a wrap is joined.
+
+Run the synthetic and real fixtures after any of these changes.
+
 ### Conservative merges
 
 Merge two spellings into one category only when banks use them for the same thing. When in doubt, keep them separate: an unknown or separate category costs the user one tap on the confirmation screen, but a wrong merge silently attributes cashback to the wrong category.

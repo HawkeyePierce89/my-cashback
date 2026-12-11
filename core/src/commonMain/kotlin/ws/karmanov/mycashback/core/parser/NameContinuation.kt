@@ -1,5 +1,7 @@
 package ws.karmanov.mycashback.core.parser
 
+import ws.karmanov.mycashback.core.category.CategoryNormalizer
+import ws.karmanov.mycashback.core.category.MatchKind
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -13,7 +15,7 @@ import kotlin.math.min
 internal data class Continuation(val segments: List<Segment>, val regionOf: List<Int>)
 
 /**
- * Joins names wrapped onto two or three lines (the parser step between the column layout and pairing).
+ * Joins names wrapped onto two or three lines (parser step 4).
  *
  * A fragment is a [SegmentKind.NameCandidate] or a [SegmentKind.Entry]; bare percentages and noise never
  * take part. An upper and a lower fragment link when all of these hold:
@@ -22,14 +24,17 @@ internal data class Continuation(val segments: List<Segment>, val regionOf: List
  * - their left edges or horizontal centres differ by at most [MAX_CONTINUATION_ALIGN_SHARE] × the larger
  *   height; an Entry is measured by its box and also by its [SegmentKind.Entry.nameRect];
  * - their brightness differs by at most [MAX_CONTINUATION_BRIGHTNESS_DIFF] when both have one;
- * - both are in the same column region, which is not negative.
+ * - both are in the same column region, which is not negative;
+ * - the first word of the lower one would not have fitted on the upper line (the lower one is not wider
+ *   than the upper one plus that word), which tells a subtitle under a row from a wrapped name.
  *
  * Links are taken greedily by the smallest gap, then the smallest alignment offset, then segment order,
  * as long as each fragment has at most one fragment above and one below, a chain has at most
  * [MAX_CONTINUATION_LINES] lines and at most one percentage-bearing fragment.
  *
  * A chain becomes one segment: the extracted names top to bottom joined with one space, or with none
- * after a fragment that ends with a line-break hyphen; the percentage and the upTo flag of its
+ * after a fragment that ends with a line-break hyphen (keeping the hyphen when only the hyphenated
+ * spelling is a known category, "Онлайн-" / "кинотеатры"); the percentage and the upTo flag of its
  * percentage-bearing fragment, if any; the union of the boxes; the minimum confidence and the mean of the
  * brightness values present.
  */
@@ -98,12 +103,27 @@ internal object NameContinuation {
         if (gap < -EPSILON || gap > MAX_CONTINUATION_GAP_SHARE * larger + EPSILON) return null
         val offset = alignmentOffset(a, b)
         if (offset > MAX_CONTINUATION_ALIGN_SHARE * larger + EPSILON) return null
+        if (firstWordWouldFit(a, b)) return null
         val brightnessA = a.brightness
         val brightnessB = b.brightness
         if (brightnessA != null && brightnessB != null && abs(brightnessA - brightnessB) > MAX_CONTINUATION_BRIGHTNESS_DIFF + EPSILON) {
             return null
         }
         return Link(upper, lower, max(0.0, gap), offset)
+    }
+
+    /**
+     * Whether the first word of [lower] would have fitted on the line of [upper]: the lower line is wider than
+     * the upper line plus that word, so the text box was wide enough and the lower line is not a wrap but a
+     * separate line, such as a subtitle under a list row ("Все покупки" / "По кредитной карте"). The word's
+     * width is estimated from its share of the lower line's characters.
+     */
+    private fun firstWordWouldFit(upper: Segment, lower: Segment): Boolean {
+        val text = lower.text
+        val firstWord = text.indexOfFirst { it.isWhitespace() }
+        if (firstWord < 0) return false
+        val firstWordWidth = lower.rect.width * firstWord / text.length
+        return upper.rect.width + firstWordWidth < lower.rect.width - EPSILON
     }
 
     /** The smallest left-edge or centre difference between any measuring box of [a] and of [b]. */
@@ -138,37 +158,28 @@ internal object NameContinuation {
 
     /** One segment for a chain of fragments, top to bottom. */
     private fun join(chain: List<Segment>): Segment {
-        val name = StringBuilder()
+        val names = mutableListOf<String>()
+        val hyphenAfter = mutableListOf<Boolean>()
         var text = ""
         var nameRect: Rect? = null
         var percentKind: SegmentKind.Entry? = null
-        var hyphenAbove = false
         for (segment in chain) {
             val kind = segment.kind
-            val fragmentName: String
             val fragmentNameRect: Rect
             if (kind is SegmentKind.Entry) {
                 percentKind = kind
-                fragmentName = kind.name
+                names += kind.name
                 fragmentNameRect = kind.nameRect
             } else {
-                fragmentName = (kind as SegmentKind.NameCandidate).name
+                names += (kind as SegmentKind.NameCandidate).name
                 fragmentNameRect = segment.rect
             }
-            if (name.isNotEmpty()) {
-                if (hyphenAbove) {
-                    // The hyphen-minus is already trimmed from the extracted name as a separator; the others are not.
-                    while (name.isNotEmpty() && name.last() in LINE_BREAK_HYPHENS) name.setLength(name.length - 1)
-                } else {
-                    name.append(' ')
-                }
-            }
-            name.append(fragmentName)
+            hyphenAfter += endsWithHyphen(kind)
             text = if (text.isEmpty()) segment.text else "$text ${segment.text}"
             nameRect = nameRect?.let { union(it, fragmentNameRect) } ?: fragmentNameRect
-            hyphenAbove = endsWithHyphen(kind)
         }
-        val joinedName = name.toString()
+        val hyphenAbove = hyphenAfter.last()
+        val joinedName = joinNames(names, hyphenAfter)
         val key = categoryKey(joinedName)
         val kind: SegmentKind = percentKind?.let {
             SegmentKind.Entry(joinedName, key, it.percent, it.upTo, nameRect!!, hyphenAbove)
@@ -183,11 +194,40 @@ internal object NameContinuation {
         )
     }
 
+    /**
+     * The fragment [names] joined top to bottom: with one space, or at a line-break hyphen with no space and
+     * no hyphen ("Развле-" / "чения" gives "Развлечения"). A hyphen can also be a compound name's own one
+     * ("Онлайн-" / "кинотеатры"), so the hyphen is kept instead when only that spelling is a known category.
+     */
+    private fun joinNames(names: List<String>, hyphenAfter: List<Boolean>): String {
+        val broken = joinNames(names, hyphenAfter, keepHyphen = false)
+        if (hyphenAfter.dropLast(1).none { it } || isKnownCategory(broken)) return broken
+        val compound = joinNames(names, hyphenAfter, keepHyphen = true)
+        return if (isKnownCategory(compound)) compound else broken
+    }
+
+    private fun joinNames(names: List<String>, hyphenAfter: List<Boolean>, keepHyphen: Boolean): String {
+        val name = StringBuilder()
+        for ((i, fragment) in names.withIndex()) {
+            if (i > 0) {
+                if (hyphenAfter[i - 1]) {
+                    // The hyphen-minus is already trimmed from the extracted name as a separator; the others are not.
+                    while (name.isNotEmpty() && name.last() in LINE_BREAK_HYPHENS) name.setLength(name.length - 1)
+                    if (keepHyphen) name.append('-')
+                } else {
+                    name.append(' ')
+                }
+            }
+            name.append(fragment)
+        }
+        return name.toString()
+    }
+
+    private fun isKnownCategory(name: String) = CategoryNormalizer.normalize(name).match != MatchKind.UNKNOWN
+
     private fun endsWithHyphen(kind: SegmentKind) = when (kind) {
         is SegmentKind.Entry -> kind.endsWithHyphen
         is SegmentKind.NameCandidate -> kind.endsWithHyphen
         else -> false
     }
-
-    private fun union(a: Rect, b: Rect) = Rect(min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom))
 }
