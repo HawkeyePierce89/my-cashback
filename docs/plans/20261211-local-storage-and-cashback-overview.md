@@ -537,11 +537,13 @@ An empty entry list clears that bank's month.
 
 ### Task 10: Verify acceptance criteria
 
-- [ ] Run `./gradlew allTests` (`:core`, `:data` and `:shared` on the host and the iOS simulator, plus the Robolectric wiring test). Confirm that `verifySqlDelightMigration` ran.
-- [ ] Check the dependency rules:
+- [x] Run `./gradlew allTests` (`:core`, `:data` and `:shared` on the host and the iOS simulator, plus the Robolectric wiring test). Confirm that `verifySqlDelightMigration` ran.
+  - Result: passed with `--rerun-tasks`; `:data:verifySqlDelightMigration` ran. Counts: `:core` 299 on the JVM and 299 on the iOS simulator; `:data` 115 on the Android host (Robolectric `AndroidFactoryTest` included) and 111 on the iOS simulator; `:shared` 1 on the Android host and 2 on the iOS simulator. No failures.
+- [x] Check the dependency rules:
   - `./gradlew :core:dependencies` shows no `:data`, SQLDelight, Android or Compose artifacts;
   - `./gradlew :data:dependencies` shows no Compose artifacts.
-- [ ] Check that no networking or analytics library is pulled in, using the resolved dependency graphs including transitive dependencies:
+  - Result: `:core` has no `:data`, SQLDelight, androidx/Android or Compose artifacts; `:data` has no Compose artifacts.
+- [x] Check that no networking or analytics library is pulled in, using the resolved dependency graphs including transitive dependencies:
   1. Run `./gradlew :data:dependencies` and `./gradlew :shared:dependencies` for these configurations:
      - the Android runtime classpath (for example `androidRuntimeClasspath`; take the exact name from the configuration list the task prints);
      - the iOS link configurations `iosArm64CompileKlibraries` and `iosSimulatorArm64CompileKlibraries`.
@@ -549,10 +551,15 @@ An empty entry list clears that bank's month.
   3. Collect every resolved `group:artifact` and check each one against an allowlist: Kotlin stdlib, kotlinx-coroutines, kotlinx-datetime, kotlinx-serialization, SQLDelight, `androidx.*`, touchlab sqliter/stately, JetBrains Compose, and the project modules.
   4. Confirm that none matches okhttp, ktor, retrofit, volley, cronet, grpc, firebase, crashlytics, play-services, analytics, sentry, bugsnag or appcenter.
   5. Report any artifact that is not on the allowlist, with the path that brings it in.
-- [ ] Check the Android permissions: the merged manifest and `aapt dump permissions` of the debug APK list no `android.permission.INTERNET`.
-- [ ] As a supplementary check only, run `otool -L` on the iOS app binary. It should show only system libraries, `libsqlite3` among them. `Shared` is static, so this check cannot see Kotlin dependencies; the dependency-graph check above is the authoritative one.
-- [ ] Run `git status` and confirm that `1.db` is committed and that no generated build output is tracked.
-- [ ] The project has no linter or coverage tool. Instead, confirm that every operation and ordering rule in the ticket has a named test.
+  - Result: 246 unique artifacts across the 7 graphs, no denylist match. Off the allowlist, all of them transitive and none networking or analytics: `org.jetbrains.kotlinx:atomicfu*` (via kotlinx-coroutines-core, the only one that reaches `:data`); `org.jetbrains.androidx.lifecycle:*`, `org.jetbrains.androidx.savedstate:*`, `org.jetbrains.androidx.navigationevent:*` and `org.jetbrains.skiko:*` (via `org.jetbrains.compose.ui:ui`); `com.google.guava:listenablefuture` (via `androidx.core:core`); `org.jspecify:jspecify` (via `androidx.collection`); `org.jetbrains:annotations` (via kotlin-stdlib).
+- [x] Check the Android permissions: the merged manifest and `aapt dump permissions` of the debug APK list no `android.permission.INTERNET`.
+  - Result: no `android.permission.INTERNET`. The only entries are `ws.karmanov.mycashback.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core) and `android.permission.DUMP` guarding the profileinstaller receiver.
+- [x] As a supplementary check only, run `otool -L` on the iOS app binary. It should show only system libraries, `libsqlite3` among them. `Shared` is static, so this check cannot see Kotlin dependencies; the dependency-graph check above is the authoritative one.
+  - Result: `iosApp` links `iosApp.debug.dylib` and libSystem. `iosApp.debug.dylib` links only `/usr/lib` and `/System/Library/Frameworks` libraries, `/usr/lib/libsqlite3.dylib` included.
+- [x] Run `git status` and confirm that `1.db` is committed and that no generated build output is tracked.
+  - Result: `data/src/commonMain/sqldelight/databases/1.db` is tracked; no `build/`, `.gradle/`, `.kotlin/` or DerivedData path is tracked.
+- [x] The project has no linter or coverage tool. Instead, confirm that every operation and ordering rule in the ticket has a named test.
+  - Result: each rule has a named test. Percent ordering: `PercentOrderingTest`. Ratio rule: `aLowGroupAtExactlyTheRatioSplits` / `aLowGroupJustAboveTheRatioIsOneGroup`. Folding: `CategoryKeyTest`, `CategoryNormalizerTest`. Dictionary v2: `stageThreeGapsMatchExactly`, `CategoryDictionaryTest`. Store: `SaveImportTest`, `ManualRuleTest`, `BankTest`, `MonthValidationTest`, `MonthSupportTest`, `RecencyCounterTest`, `OverviewTest`, `OverviewSearchTest`, `OverviewFlowTest`, `RussianOrderTest`, `CategoryIdentityTest`, `MonthCodeTest`, `LazyOpenTest`, `SchemaTest`, `AndroidFactoryTest`, `StoreWiringTest`.
 
 ### Task 11: Update documentation
 

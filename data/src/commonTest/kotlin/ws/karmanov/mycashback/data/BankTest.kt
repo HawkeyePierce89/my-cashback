@@ -1,5 +1,6 @@
 package ws.karmanov.mycashback.data
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
@@ -8,6 +9,7 @@ import kotlinx.datetime.YearMonth
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class BankTest {
     @Test
     fun displayFormIsTrimmedWithWhitespaceCollapsed() {
