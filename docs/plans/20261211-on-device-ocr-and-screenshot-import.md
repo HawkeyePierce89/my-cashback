@@ -354,25 +354,30 @@ Decisions made in this plan:
 - Modify: `MainActivity.kt`, `MyCashbackApplication.kt`, `androidApp/src/main/AndroidManifest.xml`, `PaddleOcrEngine.kt` (read-only state for tests)
 - Create: `androidApp/src/test/kotlin/ws/karmanov/mycashback/ocr/MemoryPressureTest.kt`
 - Create: `androidApp/src/androidTest/kotlin/ws/karmanov/mycashback/ocr/{PickerBridgeTest,AndroidImportFlowTest,MemoryReleaseTest}.kt`
+- Create (added): `androidApp/src/androidTest/AndroidManifest.xml`, `androidApp/src/androidTest/java/ws/karmanov/mycashback/ocr/TestScreenshotProvider.java`
 
-- [ ] `ActivityPickerBridge` is process-scoped.
+- [x] `ActivityPickerBridge` is process-scoped.
   - `MainActivity` registers `PickMultipleVisualMedia(MAX_SCREENSHOTS)` in `onCreate` and attaches the launcher, then detaches it on destroy.
   - `pick(limit)` launches `PickVisualMediaRequest(ImageOnly)` and suspends on a process-level `CompletableDeferred`, so a result that arrives after Activity recreation still completes it.
   - An empty result means `Cancelled`.
-- [ ] Add the documented Photo Picker backport entry (`com.google.android.gms.metadata.ModuleDependencies` service with `photopicker_activity:0:required`) for API 26–29. Without it the contract falls back to `ACTION_OPEN_DOCUMENT`, which ignores the maximum; the common check covers that.
-- [ ] `AndroidScreenshotSource(bridge, engine, contentResolver, inbox)`: a `Screenshot` wraps a content `Uri`, and nothing is persisted. `MyCashbackApplication` passes it to the container.
-- [ ] Memory pressure:
+  - Done. `MyCashbackApplication.pickerBridge` holds it, and `register(activity)` registers the contract and detaches on `ON_DESTROY`. A detach of a stale launcher (the old Activity destroyed after the new one was created) keeps the new one. With no Activity attached, a pick is `Cancelled`. A cancelled caller forgets its pick, and its late result is dropped. It implements the small `ScreenshotPicker` interface, which the source takes, so the UI test can stub the picker.
+- [x] Add the documented Photo Picker backport entry (`com.google.android.gms.metadata.ModuleDependencies` service with `photopicker_activity:0:required`) for API 26–29. Without it the contract falls back to `ACTION_OPEN_DOCUMENT`, which ignores the maximum; the common check covers that.
+- [x] `AndroidScreenshotSource(bridge, engine, contentResolver, inbox)`: a `Screenshot` wraps a content `Uri`, and nothing is persisted. `MyCashbackApplication` passes it to the container.
+- [x] Memory pressure:
   - `MemoryPressure.shouldRelease(level)` is true for `TRIM_MEMORY_RUNNING_LOW`, `TRIM_MEMORY_RUNNING_CRITICAL` and every level at or above `TRIM_MEMORY_BACKGROUND`; it is false for `TRIM_MEMORY_RUNNING_MODERATE` and `TRIM_MEMORY_UI_HIDDEN`;
   - `MyCashbackApplication.onTrimMemory(level)` calls `engine.release()` when it is true, and `onLowMemory()` always calls it;
   - the release stays deferred while a recognition is active: the sessions are closed when the running recognition finishes, never under it;
   - `PaddleOcrEngine` exposes read-only `isLoaded` and `activeRecognitions` for the tests.
-- [ ] Tests:
+  - Done. `activeRecognitions` counts the recognition from decoding to its last model run (0 or 1, as they run one at a time), and a release requested meanwhile closes the sessions when it reaches 0. `onTrimMemory` and `onLowMemory` touch the engine only if it was ever created.
+- [x] Tests:
   - `MemoryPressureTest` (JVM): every `TRIM_MEMORY_*` constant against `shouldRelease`;
   - `MemoryReleaseTest` (instrumented, through the application wiring): get the `MyCashbackApplication` instance and its container's engine; recognise a real screenshot so `isLoaded` is true; call `onTrimMemory(TRIM_MEMORY_RUNNING_LOW)` and assert `isLoaded` is false; recognise again and assert `isLoaded` is true and the entries still match `<shot>.import.json` (lazy recreation); repeat with `TRIM_MEMORY_RUNNING_CRITICAL`, `TRIM_MEMORY_BACKGROUND` and `onLowMemory()`; `TRIM_MEMORY_RUNNING_MODERATE` leaves `isLoaded` true; a notification sent while the stacked 797×6400 image is being recognised (`activeRecognitions = 1`) leaves `isLoaded` true until that recognition completes with correct lines, after which `isLoaded` is false;
   - `PickerBridgeTest`: a result delivered to a re-registered launcher completes the pending pick, and a cancelled pick gives `Cancelled`;
   - `AndroidImportFlowTest` (Compose UI with a source whose picker is stubbed to return the androidTest asset URIs of a real screenshot): "Добавить" offers "Из скриншотов", progress is shown, the confirmation lists the entries, and the app's files and cache dirs gain no files;
   - `verifyManifestPermissions` passes.
-- [ ] Run the gates and the instrumented tests (`tools/android/connected-api26.sh`). They must pass before Task 11.
+  - Done. The real screenshot reaches the app as a content URI from `TestScreenshotProvider`, a provider in the androidTest manifest that serves the test APK's synced assets. It runs in the test APK's own process, so the app reads it across processes as it would a picked image. It is Java because that APK leaves out the Kotlin standard library. A `delayMs` parameter keeps the progress dialog up long enough to be seen. `PickerBridgeTest` reproduces the recreation with the Activity result registry (save state, unregister, restore, register again under the same key) and also checks `MainActivity` attaching across `recreate()` and detaching when destroyed. `MemoryReleaseTest` recognises through `app.container.screenshotSource`. The stacked image under `TRIM_MEMORY_RUNNING_CRITICAL` gives 90 lines and the expected entries, and its sessions are freed only after it ends.
+- [x] Run the gates and the instrumented tests (`tools/android/connected-api26.sh`). They must pass before Task 11.
+  - All pass: `allTests`, assembleDebug/Release, lintDebug, testDebugUnitTest (36), `:androidApp:check` (with `verifyManifestPermissions`), the migration check, `-p buildSrc test`, `connected-api26.sh` (24/24 on API 26) and the iOS app build.
 
 ### Task 11: iOS Vision source, picker and wiring
 

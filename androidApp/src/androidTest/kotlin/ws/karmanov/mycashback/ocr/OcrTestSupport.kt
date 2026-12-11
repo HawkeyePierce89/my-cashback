@@ -3,6 +3,7 @@ package ws.karmanov.mycashback.ocr
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.net.Uri
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.serialization.json.Json
@@ -211,3 +212,15 @@ internal inline fun <T> timed(label: String, block: () -> T): T {
 
 /** The value of an int field. */
 internal fun JsonObject.int(name: String): Int = this[name]!!.jsonPrimitive.int
+
+/**
+ * The content URI of the real screenshot [shot], served by [TestScreenshotProvider] from the test
+ * APK's assets; each open of it waits [delayMs] first.
+ */
+internal fun screenshotUri(shot: String, delayMs: Long = 0): Uri =
+    Uri.Builder()
+        .scheme("content")
+        .authority(TestScreenshotProvider.AUTHORITY)
+        .path("real/$shot.jpg")
+        .apply { if (delayMs > 0) appendQueryParameter(TestScreenshotProvider.DELAY, delayMs.toString()) }
+        .build()

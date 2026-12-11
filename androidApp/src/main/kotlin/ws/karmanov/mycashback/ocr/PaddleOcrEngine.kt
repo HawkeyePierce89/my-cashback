@@ -77,10 +77,10 @@ class PaddleOcrEngine(
     /** Serialises recognitions, so at most one image and one set of tensors is in memory. */
     private val mutex = Mutex()
 
-    /** Guards [sessions], [running] and [releaseRequested]. */
+    /** Guards [sessions], [active] and [releaseRequested]. */
     private val stateLock = Any()
     private var sessions: Sessions? = null
-    private var running = false
+    private var active = 0
     private var releaseRequested = false
 
     private val created = AtomicInteger()
@@ -92,8 +92,14 @@ class PaddleOcrEngine(
     /** How many model runs started, detection and recognition (for tests). */
     internal val modelRuns: Int get() = runs.get()
 
-    /** Whether the sessions are loaded. */
+    /** Whether the model sessions are loaded (read-only, for tests and diagnostics). */
     val isLoaded: Boolean get() = synchronized(stateLock) { sessions != null }
+
+    /**
+     * How many recognitions are running now, from decoding to the last model run: 0 or 1, as they
+     * run one at a time. A recognition waiting for its turn is not counted. Read-only, for tests.
+     */
+    val activeRecognitions: Int get() = synchronized(stateLock) { active }
 
     /**
      * Recognises the screenshot that [open] streams (opened several times, see [ImageDecoding.decode]).
@@ -104,36 +110,14 @@ class PaddleOcrEngine(
      */
     suspend fun recognise(open: () -> InputStream): RecognitionResult = withContext(dispatcher) {
         mutex.withLock {
-            val image = try {
-                ImageDecoding.decode(open)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "The screenshot could not be read", e)
-                null
-            } ?: return@withLock RecognitionResult.Failed(ScreenshotFailure.IMAGE_UNREADABLE)
-            synchronized(stateLock) { running = true }
+            synchronized(stateLock) { active++ }
             try {
-                val page = OcrPageBuilder.build(
-                    imageWidth = image.originalWidth,
-                    imageHeight = image.originalHeight,
-                    lines = recogniseLines(loadedSessions(), image),
-                    pixels = BitmapPixels(image.bitmap),
-                )
-                RecognitionResult.Page(page)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // A model run terminated by cancellation fails with an OrtException: report the
-                // cancellation, not a failure.
-                currentCoroutineContext().ensureActive()
-                Log.w(TAG, "Text recognition failed", e)
-                RecognitionResult.Failed(ScreenshotFailure.RECOGNITION_FAILED)
+                recogniseImage(open)
             } finally {
-                image.bitmap.recycle()
                 synchronized(stateLock) {
-                    running = false
-                    if (releaseRequested) {
+                    active--
+                    // A release requested during the run frees the sessions now that nothing uses them.
+                    if (active == 0 && releaseRequested) {
                         releaseRequested = false
                         closeSessions()
                     }
@@ -142,13 +126,44 @@ class PaddleOcrEngine(
         }
     }
 
+    /** Decodes and recognises one screenshot. Called under [mutex], counted in [active]. */
+    private suspend fun recogniseImage(open: () -> InputStream): RecognitionResult {
+        val image = try {
+            ImageDecoding.decode(open)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "The screenshot could not be read", e)
+            null
+        } ?: return RecognitionResult.Failed(ScreenshotFailure.IMAGE_UNREADABLE)
+        return try {
+            val page = OcrPageBuilder.build(
+                imageWidth = image.originalWidth,
+                imageHeight = image.originalHeight,
+                lines = recogniseLines(loadedSessions(), image),
+                pixels = BitmapPixels(image.bitmap),
+            )
+            RecognitionResult.Page(page)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A model run terminated by cancellation fails with an OrtException: report the
+            // cancellation, not a failure.
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Text recognition failed", e)
+            RecognitionResult.Failed(ScreenshotFailure.RECOGNITION_FAILED)
+        } finally {
+            image.bitmap.recycle()
+        }
+    }
+
     /**
      * Frees the model sessions (under memory pressure). While a recognition runs, they are freed
-     * when it ends. The next [recognise] creates them again.
+     * when it ends, never under it. The next [recognise] creates them again. Safe from any thread.
      */
     fun release() {
         synchronized(stateLock) {
-            if (running) releaseRequested = true else closeSessions()
+            if (active > 0) releaseRequested = true else closeSessions()
         }
     }
 

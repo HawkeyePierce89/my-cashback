@@ -27,6 +27,26 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            The Photo Picker backport for API 26-29 (developer.android.com/training/data-storage/shared/photopicker):
+            asks Google Play services to install its picker module, so PickMultipleVisualMedia shows
+            that picker, which enforces the screenshot limit. Without the module the contract falls
+            back to ACTION_OPEN_DOCUMENT, which ignores the limit; the import session checks the count.
+            The service is disabled and has no class in the app: it is only a marker Play services reads.
+        -->
+        <service
+            android:name="com.google.android.gms.metadata.ModuleDependencies"
+            android:enabled="false"
+            android:exported="false"
+            tools:ignore="MissingClass">
+            <intent-filter>
+                <action android:name="com.google.android.gms.metadata.MODULE_DEPENDENCIES" />
+            </intent-filter>
+            <meta-data
+                android:name="photopicker_activity:0:required"
+                android:value="" />
+        </service>
     </application>
 
 </manifest>

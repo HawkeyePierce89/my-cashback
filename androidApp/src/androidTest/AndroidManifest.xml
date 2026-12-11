@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        Test APK only: serves the synced real screenshots (assets/real/) as content URIs, so the
+        tests read them through ContentResolver exactly as the app reads a picked screenshot.
+    -->
+    <application>
+        <provider
+            android:name="ws.karmanov.mycashback.ocr.TestScreenshotProvider"
+            android:authorities="ws.karmanov.mycashback.test.screenshots"
+            android:exported="true" />
+    </application>
+
+</manifest>

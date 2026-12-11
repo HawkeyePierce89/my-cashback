@@ -11,8 +11,11 @@ class MainActivity : ComponentActivity() {
         // The app draws behind the system bars; the screens pad for the safe-drawing insets.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        val application = application as MyCashbackApplication
+        // Registered on every creation, before the Activity starts, so a picker result that arrives
+        // after a recreation reaches the pick that is still waiting for it.
+        application.pickerBridge.register(this)
         // The container belongs to the process, not to this Activity: a recreated Activity reuses it.
-        val container = (application as MyCashbackApplication).container
-        setContent { App(container) }
+        setContent { App(application.container) }
     }
 }
