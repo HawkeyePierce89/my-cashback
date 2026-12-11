@@ -264,16 +264,16 @@ The editor and confirmation holders observe `session.currentMonth`.
 - Modify: `data/src/commonMain/kotlin/ws/karmanov/mycashback/data/NewRule.kt`, `Overview.kt`
 - Create: `data/src/commonTest/kotlin/ws/karmanov/mycashback/data/CategoryCatalogTest.kt`
 
-- [ ] add `CategoryCatalog.search(query)`. It matches the folded query against the display name and the aliases, puts the base rate first and then sorts in Russian order. A blank query returns all categories.
-- [ ] add `CategoryCatalog.resolve(text)`, which returns `CategoryResolution.Known(category, match)`, `New(displayName, key)` or `Empty`
-- [ ] make `CategoryChoice.FreeText` saving use `resolve`, so the picker and the store share one path
-- [ ] make `foldSearch` public as `searchFold`, and update its callers
-- [ ] write tests:
+- [x] add `CategoryCatalog.search(query)`. It matches the folded query against the display name and the aliases, puts the base rate first and then sorts in Russian order. A blank query returns all categories.
+- [x] add `CategoryCatalog.resolve(text)`, which returns `CategoryResolution.Known(category, match)`, `New(displayName, key)` or `Empty`
+- [x] make `CategoryChoice.FreeText` saving use `resolve`, so the picker and the store share one path
+- [x] make `foldSearch` public as `searchFold`, and update its callers
+- [x] write tests:
   - search by display name, by alias and by `ё`/case-folded query;
   - the base rate comes first;
   - resolve: exact, tolerant (a misspelled name), unknown (with its key from the text) and empty;
   - a manual rule saved from free text gets the same identity as `resolve` gives
-- [ ] run `./gradlew allTests` - must pass before task 3
+- [x] run `./gradlew allTests` - must pass before task 3
 
 ### Task 3: Read operations for the screens
 

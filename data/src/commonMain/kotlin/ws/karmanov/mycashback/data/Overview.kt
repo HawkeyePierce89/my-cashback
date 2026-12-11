@@ -71,13 +71,16 @@ internal fun buildOverview(month: YearMonth, rows: List<OverviewRow>, query: Str
         .map { (key, rules) -> buildGroup(key, rules) }
         .sortedWith(GROUP_ORDER)
 
-    val folded = foldSearch(query)
+    val folded = searchFold(query)
     val matching = if (folded.isEmpty()) groups else groups.filter { it.matchesSearch(folded) }
     return MonthOverview(month, matching.map { it.group }, banksWithoutRules)
 }
 
-/** [text] lower-cased, `ё` folded to `е`, whitespace runs collapsed to one space and trimmed. */
-internal fun foldSearch(text: String): String = collapseWhitespace(foldRussian(text))
+/**
+ * [text] lower-cased, `ё` folded to `е`, whitespace runs collapsed to one space and trimmed: the form
+ * in which search queries and the strings they are looked for in are compared.
+ */
+fun searchFold(text: String): String = collapseWhitespace(foldRussian(text))
 
 /** A rule row of the `overview` query. */
 private class RuleRow(
@@ -146,7 +149,7 @@ private fun buildGroup(key: String, rules: List<RuleRow>): BuiltGroup {
         add(title)
         category?.let { addAll(it.aliases) }
         if (categoryId == null) rules.forEach { add(it.displayName) }
-    }.map(::foldSearch)
+    }.map(::searchFold)
 
     return BuiltGroup(key, CategoryGroup(title, categoryId, baseRate, lines), searchable)
 }

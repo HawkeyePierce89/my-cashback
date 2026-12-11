@@ -2,7 +2,6 @@ package ws.karmanov.mycashback.data
 
 import ws.karmanov.mycashback.core.category.Category
 import ws.karmanov.mycashback.core.category.CategoryDictionary
-import ws.karmanov.mycashback.core.category.CategoryNormalizer
 import ws.karmanov.mycashback.core.importing.ImportedEntry
 import ws.karmanov.mycashback.core.parser.Percent
 
@@ -45,32 +44,28 @@ internal fun ImportedEntry.toNewRule(): NewRule? {
 
 /**
  * The manual rule for this choice. A [CategoryChoice.Known] id must be in the dictionary
- * ([StoreError.UnknownCategory] otherwise). [CategoryChoice.FreeText] is collapsed and normalized;
- * it rejects with [StoreError.EmptyCategoryName] when nothing comparable is left. Must run inside a
- * [rejectingTransaction].
+ * ([StoreError.UnknownCategory] otherwise). [CategoryChoice.FreeText] goes through
+ * [CategoryCatalog.resolve]; it rejects with [StoreError.EmptyCategoryName] when that gives
+ * [CategoryResolution.Empty]. Must run inside a [rejectingTransaction].
  */
 internal fun CategoryChoice.toNewRule(percent: Percent, upTo: Boolean): NewRule = when (this) {
     is CategoryChoice.Known -> {
         val category = CategoryDictionary.byId(categoryId) ?: reject(StoreError.UnknownCategory(categoryId))
         knownManualRule(category, percent, upTo)
     }
-    is CategoryChoice.FreeText -> {
-        val normalized = CategoryNormalizer.normalize(collapseWhitespace(text))
-        val category = normalized.category
-        when {
-            category != null -> knownManualRule(category, percent, upTo)
-            normalized.key.isBlank() || normalized.displayName.isBlank() -> reject(StoreError.EmptyCategoryName)
-            else -> NewRule(
-                identity = CategoryIdentity.unknown(normalized.key),
-                categoryId = null,
-                displayName = normalized.displayName,
-                recognizedName = null,
-                percent = percent,
-                upTo = upTo,
-                baseRate = false,
-                source = RuleSource.MANUAL,
-            )
-        }
+    is CategoryChoice.FreeText -> when (val resolution = CategoryCatalog.resolve(text)) {
+        is CategoryResolution.Known -> knownManualRule(resolution.category, percent, upTo)
+        is CategoryResolution.New -> NewRule(
+            identity = CategoryIdentity.unknown(resolution.key),
+            categoryId = null,
+            displayName = resolution.displayName,
+            recognizedName = null,
+            percent = percent,
+            upTo = upTo,
+            baseRate = false,
+            source = RuleSource.MANUAL,
+        )
+        CategoryResolution.Empty -> reject(StoreError.EmptyCategoryName)
     }
 }
 
