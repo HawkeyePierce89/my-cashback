@@ -363,14 +363,14 @@ An empty entry list clears that bank's month.
 - Create: `data/src/commonTest/kotlin/ws/karmanov/mycashback/data/TestStore.kt` (`expect fun inMemoryDriver()`, `expect fun fileDriver(name)`, `testStore()`), with the actuals in `data/src/androidHostTest/...` and `data/src/iosTest/...`
 - Create: `data/src/commonTest/kotlin/ws/karmanov/mycashback/data/SchemaTest.kt`, `LazyOpenTest.kt`, `CategoryIdentityTest.kt`, `MonthCodeTest.kt`
 - Create: `data/src/androidHostTest/kotlin/ws/karmanov/mycashback/data/AndroidFactoryTest.kt` (Robolectric)
-- [ ] Pin these in the version catalogue, each with a short comment that gives its reason:
+- [x] Pin these in the version catalogue, each with a short comment that gives its reason:
   - the SQLDelight plugin and libraries;
   - kotlinx-coroutines-core and kotlinx-coroutines-test;
   - Robolectric.
 
   Register `:data` in settings and the SQLDelight plugin in the root build.
 
-- [ ] Configure `data/build.gradle.kts`:
+- [x] Configure `data/build.gradle.kts`:
   - the android target: namespace `ws.karmanov.mycashback.data`, the same compile SDK, min SDK and JVM 17 settings as `:shared`, and `withHostTest {}` (with `isIncludeAndroidResources = true` if Robolectric needs it);
   - the `iosArm64` and `iosSimulatorArm64` targets;
   - the simulator device property, as in `:core`;
@@ -378,15 +378,15 @@ An empty entry list clears that bank's month.
   - the dependencies: `coroutines-extensions` in commonMain, the platform drivers, coroutines-test in commonTest, and the JDBC driver plus Robolectric in androidHostTest only;
   - SQLDelight `CashbackDatabase` with `packageName`, `schemaOutputDirectory` and `verifyMigrations`;
   - `check` and `allTests` depend on `verifySqlDelightMigration`.
-- [ ] Write the schema as described in Architecture decisions, including the seeded one-row `recency_counter`, and add the named queries the later tasks need. Generate `1.db` with the SQLDelight schema task and commit it.
-- [ ] Implement the internal helpers:
+- [x] Write the schema as described in Architecture decisions, including the seeded one-row `recency_counter`, and add the named queries the later tasks need. Generate `1.db` with the SQLDelight schema task and commit it.
+- [x] Implement the internal helpers:
   - `CategoryIdentity`: known and unknown construction that can never collide;
   - `MonthCode`: `YearMonth` ↔ `year * 100 + month`;
   - `ensureOpen()`, guarded by a mutex and run once on the store dispatcher: it calls `openDriver`, creates the schema when needed and builds `CashbackDatabase`.
-- [ ] Implement the platform factories. They do no I/O, and the openers do the work:
+- [x] Implement the platform factories. They do no I/O, and the openers do the work:
   - Android: `AndroidSqliteDriver` for `cashback.db`, with a callback that turns on foreign keys;
   - iOS: the directory parameter, the Application Support default resolved inside the opener, directory creation inside the opener, `basePath`, and `foreignKeyConstraints = true`.
-- [ ] Write the tests (common, run on the host and on the iOS simulator):
+- [x] Write the tests (common, run on the host and on the iOS simulator):
   - the schema opens on the in-memory driver at version 1, all three tables are present, and the recency counter starts at 0;
   - **lazy opening:**
     - building a store with a recording `openDriver` and a recording dispatcher does not call `openDriver`;
@@ -395,7 +395,7 @@ An empty entry list clears that bank's month.
     - collecting a flow first also opens inside the dispatcher;
   - a known id never equals an unknown key: the id `taxi` against the unknown key "taxi";
   - the `MonthCode` round trip, and ordering across a year boundary.
-- [ ] Write the Android wiring host test (`AndroidFactoryTest`, `@RunWith(RobolectricTestRunner::class)`):
+- [x] Write the Android wiring host test (`AndroidFactoryTest`, `@RunWith(RobolectricTestRunner::class)`):
   - `createCashbackStore(RuntimeEnvironment.getApplication())` creates no database file;
   - after one store operation, `cashback.db` exists at `context.getDatabasePath("cashback.db")` and `PRAGMA user_version` is 1;
   - `PRAGMA foreign_keys` returns 1 on the store's connection;
@@ -403,12 +403,12 @@ An empty entry list clears that bank's month.
 
   The common host tests keep using JDBC.
 
-- [ ] Prove that migration verification is part of the build:
+- [x] Prove that migration verification is part of the build:
   1. temporarily add a column to a `.sq` file;
   2. run `./gradlew :data:verifySqlDelightMigration` and see it fail;
   3. revert the change;
   4. see it pass.
-- [ ] Run `./gradlew :data:allTests :core:allTests`. It must pass before task 6.
+- [x] Run `./gradlew :data:allTests :core:allTests`. It must pass before task 6.
 
 ### Task 6: Banks, month validation and recency
 

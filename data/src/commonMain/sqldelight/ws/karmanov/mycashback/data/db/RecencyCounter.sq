@@ -1,0 +1,19 @@
+-- A one-row, monotonically increasing counter. Every successful import or manual rule increments it
+-- and stamps the bank's `last_used` with the new value. It is independent of bank rows: deleting
+-- banks, including all of them, never lowers or resets it.
+CREATE TABLE recency_counter (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    value INTEGER NOT NULL CHECK (value >= 0)
+);
+
+INSERT INTO recency_counter (id, value) VALUES (1, 0);
+
+recencyCounterValue:
+SELECT value
+FROM recency_counter
+WHERE id = 1;
+
+incrementCounter:
+UPDATE recency_counter
+SET value = value + 1
+WHERE id = 1;

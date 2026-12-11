@@ -1,0 +1,89 @@
+-- One cashback rule of a bank for a month. `month` is `year * 100 + month`, so it sorts and
+-- compares across year boundaries. `category_identity` is "id:<categoryId>" for a known category
+-- and "key:<categoryKey>" for an unknown one, so the two kinds never collide.
+CREATE TABLE cashback_rule (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bank_id INTEGER NOT NULL REFERENCES bank (id) ON DELETE CASCADE,
+    month INTEGER NOT NULL,
+    category_identity TEXT NOT NULL CHECK (length(trim(category_identity)) > 0),
+    category_id TEXT CHECK (category_id IS NULL OR length(trim(category_id)) > 0),
+    display_name TEXT NOT NULL CHECK (length(trim(display_name)) > 0),
+    recognized_name TEXT,
+    percent TEXT NOT NULL CHECK (length(trim(percent)) > 0),
+    up_to INTEGER AS kotlin.Boolean NOT NULL CHECK (up_to IN (0, 1)),
+    base_rate INTEGER AS kotlin.Boolean NOT NULL CHECK (base_rate IN (0, 1)),
+    source TEXT NOT NULL CHECK (source IN ('import', 'manual')),
+    UNIQUE (bank_id, month, category_identity)
+);
+
+CREATE INDEX cashback_rule_month ON cashback_rule (month);
+
+insert:
+INSERT INTO cashback_rule (
+    bank_id, month, category_identity, category_id, display_name, recognized_name,
+    percent, up_to, base_rate, source
+)
+VALUES (
+    :bankId, :month, :categoryIdentity, :categoryId, :displayName, :recognizedName,
+    :percent, :upTo, :baseRate, :source
+);
+
+lastInsertedId:
+SELECT last_insert_rowid();
+
+selectById:
+SELECT *
+FROM cashback_rule
+WHERE id = :id;
+
+deleteById:
+DELETE FROM cashback_rule
+WHERE id = :id;
+
+deleteForBankMonth:
+DELETE FROM cashback_rule
+WHERE bank_id = :bankId AND month = :month;
+
+deleteForBankMonthIdentity:
+DELETE FROM cashback_rule
+WHERE bank_id = :bankId AND month = :month AND category_identity = :categoryIdentity;
+
+deleteForBank:
+DELETE FROM cashback_rule
+WHERE bank_id = :bankId;
+
+countForBankMonth:
+SELECT count(*)
+FROM cashback_rule
+WHERE bank_id = :bankId AND month = :month;
+
+countBefore:
+SELECT count(*)
+FROM cashback_rule
+WHERE month < :month;
+
+deleteBefore:
+DELETE FROM cashback_rule
+WHERE month < :month;
+
+monthsAmong:
+SELECT DISTINCT month
+FROM cashback_rule
+WHERE month IN :months;
+
+-- Every bank with its rules for the month; a bank without rules appears once with null rule columns.
+overview:
+SELECT
+    bank.id AS bank_id,
+    bank.name AS bank_name,
+    cashback_rule.id AS rule_id,
+    cashback_rule.category_identity,
+    cashback_rule.category_id,
+    cashback_rule.display_name,
+    cashback_rule.percent,
+    cashback_rule.up_to,
+    cashback_rule.base_rate,
+    cashback_rule.source
+FROM bank
+LEFT JOIN cashback_rule
+    ON cashback_rule.bank_id = bank.id AND cashback_rule.month = :month;

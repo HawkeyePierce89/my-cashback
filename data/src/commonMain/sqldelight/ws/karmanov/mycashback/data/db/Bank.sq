@@ -1,0 +1,45 @@
+-- A bank the user has cashback rules for. `match_key` identifies the bank: the display name
+-- lower-cased with `ё` folded to `е`. `last_used` holds the recency counter value from the bank's
+-- last successful import or manual rule (see RecencyCounter.sq).
+CREATE TABLE bank (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+    match_key TEXT NOT NULL UNIQUE CHECK (length(trim(match_key)) > 0),
+    last_used INTEGER NOT NULL DEFAULT 0
+);
+
+selectAll:
+SELECT *
+FROM bank;
+
+selectById:
+SELECT *
+FROM bank
+WHERE id = :id;
+
+selectByMatchKey:
+SELECT *
+FROM bank
+WHERE match_key = :matchKey;
+
+insert:
+INSERT INTO bank (name, match_key)
+VALUES (:name, :matchKey);
+
+lastInsertedId:
+SELECT last_insert_rowid();
+
+rename:
+UPDATE bank
+SET name = :name, match_key = :matchKey
+WHERE id = :id;
+
+deleteById:
+DELETE FROM bank
+WHERE id = :id;
+
+-- Sets the bank's recency to the current counter value. Run right after incrementCounter.
+touch:
+UPDATE bank
+SET last_used = (SELECT value FROM recency_counter WHERE id = 1)
+WHERE id = :id;
