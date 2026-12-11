@@ -377,13 +377,13 @@ The editor and confirmation holders observe `session.currentMonth`.
 - Create: `shared/src/commonTest/kotlin/ws/karmanov/mycashback/ui/{AppSessionTest.kt,FormattingTest.kt,UiMessageTest.kt}`
 - Create: `shared/src/commonTest/kotlin/ws/karmanov/mycashback/ui/importing/PendingImportsTest.kt`
 
-- [ ] add `ScreenshotSource`, `ScreenshotResult` and `ScreenshotFailure`, as described in the architecture decisions (contracts only; the launcher and the confirmation come in Task 11)
-- [ ] add `PendingImports`: an in-memory map from an import id to `List<ImportedEntry>`, with put, read and remove
-- [ ] add `AppSession`, which runs `onForeground()` as described in the architecture decisions: it publishes `today` and `currentMonth` first, then runs `deletePastMonths`, and sets `cleanedMonth` only after cleanup succeeds
-- [ ] add `AppContainer` (the store, the clock, the session, the optional `ScreenshotSource`, `PendingImports` and the requested overview month). It is created only after the types it references exist.
-- [ ] add `formatPercent` and `formatMonth`, which take their resource-derived parts as parameters
-- [ ] add the sealed `UiMessage` and the exhaustive `StoreError.toUiMessage()`
-- [ ] write tests:
+- [x] add `ScreenshotSource`, `ScreenshotResult` and `ScreenshotFailure`, as described in the architecture decisions (contracts only; the launcher and the confirmation come in Task 11)
+- [x] add `PendingImports`: an in-memory map from an import id to `List<ImportedEntry>`, with put, read and remove
+- [x] add `AppSession`, which runs `onForeground()` as described in the architecture decisions: it publishes `today` and `currentMonth` first, then runs `deletePastMonths`, and sets `cleanedMonth` only after cleanup succeeds
+- [x] add `AppContainer` (the store, the clock, the session, the optional `ScreenshotSource`, `PendingImports` and the requested overview month). It is created only after the types it references exist.
+- [x] add `formatPercent` and `formatMonth`, which take their resource-derived parts as parameters
+- [x] add the sealed `UiMessage` and the exhaustive `StoreError.toUiMessage()`
+- [x] write tests:
   - cleanup on start, and again on resume after the fake clock crosses a month boundary (Nov 30 → Dec 1) and a year boundary (Dec 31, 2026 → Jan 1, 2027), checking that the rules of the past month are deleted and `currentMonth` is refreshed;
   - ordering: with the store dispatcher held, `currentMonth` is already the new month while `cleanedMonth` is still the old one; after the deletion runs, `cleanedMonth` equals the new month;
   - a failed cleanup emits `StorageFailure` and leaves `cleanedMonth` unchanged;
@@ -392,7 +392,7 @@ The editor and confirmation holders observe `session.currentMonth`.
   - percent formatting: "5", "до 7", "1,5", "1,125", "100";
   - month formatting for all 12 months and the year;
   - every `StoreError` subtype maps to a `UiMessage`
-- [ ] run `./gradlew allTests` - must pass before task 8
+- [x] run `./gradlew allTests` - must pass before task 8
 
 ### Task 8: Overview state holder
 
