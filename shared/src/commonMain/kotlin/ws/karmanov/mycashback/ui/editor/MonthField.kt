@@ -97,6 +97,15 @@ class MonthField(
         }
     }
 
+    /**
+     * Sets the month of a rule loaded after the field was created (the edited rule). Like an
+     * `initial` month it counts as picked by hand, so the default is not applied, and a month that
+     * is not writable is treated as expired.
+     */
+    fun preload(month: YearMonth) {
+        _state.update { initialState(it.current, month) }
+    }
+
     /** The user picked the current or the next month. */
     fun pick(choice: MonthChoice) {
         val state = _state.value

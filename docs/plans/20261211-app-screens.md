@@ -451,17 +451,17 @@ The editor and confirmation holders observe `session.currentMonth`.
 - Create: `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/editor/RuleEditorHolder.kt`
 - Create: `shared/src/commonTest/kotlin/ws/karmanov/mycashback/ui/editor/RuleEditorHolderTest.kt`
 
-- [ ] modes:
+- [x] modes:
   - new rule, optionally prefilled with a bank and a month (a prefilled month counts as picked by hand);
   - edit, which preloads from `rule(id)`; `importMonthChoice` is not applied
-- [ ] replacement notice: when `ruleAt(bank, month, category)` finds a rule other than the original, show it before saving
-- [ ] save: `saveManualRule` for a new rule, `replaceRule` for an edit. Map errors to messages. Emit `Saved` on success.
-- [ ] leave handling: track `dirty` (any input differs from the initial or preloaded values), and add `requestLeave()`, `confirmLeave()` and `cancelLeave()` as described in the navigation decisions; `Leave` is emitted only when unchanged or after approval
-- [ ] drafts across a month change, as described in the architecture decisions:
+- [x] replacement notice: when `ruleAt(bank, month, category)` finds a rule other than the original, show it before saving
+- [x] save: `saveManualRule` for a new rule, `replaceRule` for an edit. Map errors to messages. Emit `Saved` on success.
+- [x] leave handling: track `dirty` (any input differs from the initial or preloaded values), and add `requestLeave()`, `confirmLeave()` and `cancelLeave()` as described in the navigation decisions; `Leave` is emitted only when unchanged or after approval
+- [x] drafts across a month change, as described in the architecture decisions:
   - an expired month must be picked explicitly;
   - the edited rule is re-checked through `rule(id)` only once `session.cleanedMonth` equals the new `currentMonth`, never on the month change alone;
   - a rule found gone sets `originalGone`, and "save as new" switches to new mode with the input kept
-- [ ] write tests:
+- [x] write tests:
   - preload of every field;
   - an edit that changes the bank, the month or the category;
   - the replacement notice for a new rule and for an edit;
@@ -471,7 +471,7 @@ The editor and confirmation holders observe `session.currentMonth`.
   - across a year boundary (Dec 31, 2026 → Jan 1, 2027), with selected Dec 2026 (expired, input kept, save blocked until a pick) and with selected Jan 2027 (kept);
   - an edit of a Dec 2026 rule deleted by cleanup, followed by "save as new";
   - the race, across the same year boundary: the editor holds an edit of a Dec 2026 rule; the clock moves to Jan 1, 2027 and `onForeground()` runs with the store dispatcher held, so `currentMonth` is published and the re-check is pending while the deletion has not run yet. Assert that the month is marked expired, `originalGone` is still false, and no "rule still exists" result is recorded. Release the dispatcher so the deletion runs. Assert that `originalGone` becomes true and "save as new" is offered, with no save attempted (no `replaceRule` or `saveManualRule` call: the store holds no new rule and no `RuleNotFound` from a save is involved)
-- [ ] run `./gradlew allTests` - must pass before task 11
+- [x] run `./gradlew allTests` - must pass before task 11
 
 ### Task 11: Import launcher and confirmation holder
 
