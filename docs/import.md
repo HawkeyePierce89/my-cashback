@@ -8,6 +8,8 @@ CashbackImport.entries(pages: List<OcrPage>): List<ImportedEntry>
 
 Each `OcrPage` is one OCR pass over one screenshot, as defined in [Parser input](parser-input.md). Pass the pages in the order the user took the screenshots.
 
+After the user confirms the list, `CashbackStore.saveImport` saves it as the bank's rules for the import month. See [Local storage](storage.md#saving-an-import).
+
 ## ImportedEntry
 
 ```kotlin

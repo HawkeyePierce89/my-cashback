@@ -563,13 +563,13 @@ An empty entry list clears that bank's month.
 
 ### Task 11: Update documentation
 
-- [ ] Update `README.md`:
+- [x] Update `README.md`:
   - add `:data` to the module table;
   - note that `:shared` now exposes `:data`;
   - list the new dependencies and their reasons, Robolectric as test-only included;
   - change the test command to `./gradlew allTests` and describe what `:data` covers;
   - document the iOS link flag `-lsqlite3`.
-- [ ] Create `docs/storage.md` with:
+- [x] Create `docs/storage.md` with:
   - the API overview;
   - the schema: tables, columns, month encoding, category identity, the `recency_counter` table and the constraints;
   - the database location per platform, lazy opening on the store dispatcher, and the iOS directory parameter for a later App Group move;
@@ -577,7 +577,7 @@ An empty entry list clears that bank's month.
   - the bank match key and the persistent recency counter;
   - the overview ordering, best-offer marking and search;
   - how to add a migration: add `N.sqm`, change the `.sq` files, generate `N+1.db` and run `verifySqlDelightMigration`.
-- [ ] Update the README's `docs/` list and cross-link `docs/import.md` to `docs/storage.md`. Make these changes in the files that hold the content, since the project has no AGENTS.md or CLAUDE.md.
+- [x] Update the README's `docs/` list and cross-link `docs/import.md` to `docs/storage.md`. Make these changes in the files that hold the content, since the project has no AGENTS.md or CLAUDE.md.
 
 ## Post-Completion
 

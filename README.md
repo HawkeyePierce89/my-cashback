@@ -4,6 +4,7 @@ My Cashback is a Kotlin Multiplatform app for Android and iOS that will read a b
 
 - an Android app and an iOS app that both open a Compose Multiplatform placeholder screen showing "My Cashback";
 - a pure Kotlin core that turns the OCR passes over the screenshots of one import into canonical cashback categories, using a built-in category dictionary, and picks the import month;
+- a local SQLite store for banks and their monthly cashback rules, which enforces the month rules and builds the cashback overview of a month;
 - a developer tool, outside the app build, that regenerates the real OCR test fixtures.
 
 The apps do not run OCR yet and need no network access.
@@ -14,15 +15,31 @@ The apps do not run OCR yet and need no network access.
 |---|---|
 | `core/` | `:core`, pure Kotlin Multiplatform (`jvm`, `iosArm64`, `iosSimulatorArm64`). Its only dependency is kotlinx-datetime: no Android, Compose or iOS code. Its packages are:<br>- `ws.karmanov.mycashback.core.importing`: the public entry point `CashbackImport.entries`, which turns the pages of one import into the confirmation-screen list;<br>- `ws.karmanov.mycashback.core.parser`: the screenshot parser (internal, apart from the input model, `Percent` and `categoryKey`);<br>- `ws.karmanov.mycashback.core.category`: the versioned category dictionary and the normaliser;<br>- `ws.karmanov.mycashback.core.month`: the import month logic. |
 | `core/fixtures/` | Test fixtures: `real/` has three screenshots, their Apple Vision and PaddleOCR outputs and the expected entries; `synthetic/` has hand-written layout cases; `imports/` has hand-written multi-page imports with their expected confirmation-screen entries. A Gradle task embeds them into the common tests, so the JVM and the iOS simulator run the same tests. |
-| `shared/` | `:shared`, the Compose Multiplatform UI (`App()`). It is an Android KMP library plus the static iOS framework `Shared`, and it exposes `:core` as an `api` dependency. |
-| `androidApp/` | `:androidApp`, the Android application (`ws.karmanov.mycashback`, minSdk 26, targetSdk 37). Its single activity shows `App()`. |
-| `iosApp/` | The Xcode project for the SwiftUI app (bundle id `ws.karmanov.mycashback`, iOS 16.0+). It hosts `MainViewController()` from `Shared`. The project is committed, so you do not need xcodegen. |
+| `data/` | `:data`, local storage in Kotlin Multiplatform (`android`, `iosArm64`, `iosSimulatorArm64`), package `ws.karmanov.mycashback.data`. It keeps banks and their monthly cashback rules in SQLite through SQLDelight, enforces the month rules and exposes the month overview as a `Flow`, all through one class, `CashbackStore`. It depends on `:core` (`api`) and has no Compose. The schema is in `data/src/commonMain/sqldelight/`, together with the committed schema file `databases/1.db`. See [Local storage](docs/storage.md). |
+| `shared/` | `:shared`, the Compose Multiplatform UI (`App(store)`). It is an Android KMP library plus the static iOS framework `Shared`, and it exposes `:core` and `:data` as `api` dependencies. The placeholder screen runs one read through the store, which opens the database off the UI thread. |
+| `androidApp/` | `:androidApp`, the Android application (`ws.karmanov.mycashback`, minSdk 26, targetSdk 37). Its single activity creates the store with `createCashbackStore(applicationContext)` and shows `App(store)`. |
+| `iosApp/` | The Xcode project for the SwiftUI app (bundle id `ws.karmanov.mycashback`, iOS 16.0+). It hosts `MainViewController()` from `Shared`, which creates the store with `createCashbackStore()`. The project is committed, so you do not need xcodegen. |
 | `tools/fixtures/` | The fixture generator: `fixturegen.swift` (Apple Vision and brightness annotation), a PaddleOCR Docker image and `generate.sh`. |
-| `docs/` | Documentation:<br>- [Parser input](docs/parser-input.md): the OCR input model (coordinate convention, conversion from Apple Vision and PaddleOCR, brightness), how names are read, and the fixture file formats;<br>- [Category dictionary](docs/categories.md): the dictionary structure, the rules for changing it, and the normaliser;<br>- [Import pipeline](docs/import.md): `CashbackImport.entries` and the `ImportedEntry` fields. |
+| `docs/` | Documentation:<br>- [Parser input](docs/parser-input.md): the OCR input model (coordinate convention, conversion from Apple Vision and PaddleOCR, brightness), how names are read, and the fixture file formats;<br>- [Category dictionary](docs/categories.md): the dictionary structure, the rules for changing it, and the normaliser;<br>- [Import pipeline](docs/import.md): `CashbackImport.entries` and the `ImportedEntry` fields;<br>- [Local storage](docs/storage.md): the `CashbackStore` API, the schema, the database location, the month rules, bank recency, the overview and how to add a migration. |
 
 `:androidApp` consumes the `jvm` variant of `:core` directly. The `:core` Android-target fallback was not needed.
 
-Pinned versions are in `gradle/libs.versions.toml`: Kotlin 2.5.0, Compose Multiplatform 1.13.0, AGP 9.5.3 and the Gradle 9.9.4 wrapper.
+Pinned versions are in `gradle/libs.versions.toml`: Kotlin 2.5.0, Compose Multiplatform 1.13.0, AGP 9.5.3, SQLDelight 2.4.1 and the Gradle 9.9.4 wrapper.
+
+## Dependencies added for storage
+
+None of these does networking.
+
+| Dependency | Where | Why |
+|---|---|---|
+| SQLDelight Gradle plugin (`app.cash.sqldelight`) | `:data` build | Generates the schema and the typed queries, and verifies the migrations against the committed schema files. |
+| `app.cash.sqldelight:android-driver` | `:data` androidMain | The Android SQLite driver. It brings in `androidx.sqlite`. |
+| `app.cash.sqldelight:native-driver` | `:data` iosMain | The iOS SQLite driver, over the system `libsqlite3`. It brings in touchlab `sqliter` and `stately`. |
+| `app.cash.sqldelight:coroutines-extensions` | `:data` commonMain | Exposes queries as `Flow`, so the bank list and the overview re-emit after every change. |
+| `org.jetbrains.kotlinx:kotlinx-coroutines-core` | `:data`, `:shared` commonMain | Suspend functions, `Flow` and the store dispatcher. Pinned explicitly, because coroutines-extensions builds on it. |
+| `app.cash.sqldelight:sqlite-driver` | `:data` androidHostTest only | The JDBC SQLite driver that runs the common `:data` tests on the host, in memory or on a temporary file. It is never packaged into the APK. |
+| `org.jetbrains.kotlinx:kotlinx-coroutines-test` | `:data`, `:shared` commonTest only | `runTest` and test dispatchers for the suspend and `Flow` tests. |
+| `org.robolectric:robolectric` | `:data` androidHostTest only | Test-only. It provides an Android `Context` and Android's SQLite on the host, so that `AndroidFactoryTest` can call the real `createCashbackStore(context)` and open the schema through `AndroidSqliteDriver` with its foreign-key callback. The application comes from `RuntimeEnvironment.getApplication()`, so `androidx.test` is not added. At test time Robolectric downloads its `android-all` runtime jar from Maven Central; that is the only network access, and it happens in the test build, never in the app. |
 
 ## Prerequisites
 
@@ -63,20 +80,33 @@ xcrun simctl launch "$UDID" ws.karmanov.mycashback
 
 Keep the derived data path outside the repository, so that Spotlight does not index the built `.app` inside the working tree.
 
+The SQLDelight native driver in `:data` needs the system SQLite. `Shared` is a static framework, so the app links it: both build configurations of the `iosApp` target have `-lsqlite3` in `OTHER_LDFLAGS`, after `-framework Shared`. If you create another app or extension target that embeds `Shared`, add the same flag. `:shared` passes `-lsqlite3` to its own test executables with `linkerOpts`.
+
 The app is built for `arm64` only (Apple silicon simulators), because `:shared` has no `iosX64` target.
 
 ## Run the tests
 
 ```sh
-./gradlew :core:allTests :shared:allTests
+./gradlew allTests
 ```
 
-This runs the common tests on the JVM (or the Android host for `:shared`) and on the iOS simulator. The `:core` tests cover:
+This runs every module's tests: the common tests of `:core` on the JVM, those of `:data` and `:shared` on the Android host, and all of them on the iOS simulator. It also runs `:data:verifySqlDelightMigration`, which checks the committed schema files and migrations. The `:core` tests cover:
 
 - the parser and every real and synthetic fixture;
 - the category dictionary validation (unique ids, no alias shared by two categories, the required merges and separations) and the normaliser;
 - the import pipeline: every `imports/` fixture, and the real screenshots of both engines mapped to canonical categories;
 - the import month logic.
+
+The `:data` tests cover:
+
+- the schema, its constraints and the schema version, lazy opening on the store dispatcher, and reopening a database file;
+- banks: name matching, renames, deletes and the recency order, with its persistent counter;
+- month validation, `bankHasRules`, `deletePastMonths` and `monthsWithRules`;
+- saving imports and manual rules, including the rollback of a failed write;
+- the overview: grouping, ordering, best offers, search, and re-emission after every kind of change;
+- the Android wiring (`AndroidFactoryTest`), which runs the real Android factory and `AndroidSqliteDriver` under Robolectric.
+
+The `:data` common tests run on the JDBC SQLite driver on the host and on the native driver on the simulator. The `:shared` tests check the app title and, on the iOS simulator (`StoreWiringTest`), that the startup read through the real iOS factory opens the database only when it runs.
 
 The project has no linter or coverage tool.
 
