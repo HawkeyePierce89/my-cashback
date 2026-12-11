@@ -61,6 +61,8 @@ Read RGB as 8-bit sRGB from the decoded image, without colour management to anot
 
 The pixel box is `x` from `floor(left × width)` to `ceil(right × width)` (exclusive) and `y` from `floor(top × height)` to `ceil(bottom × height)` (exclusive). The fixture tool measures the box exactly as it is written to the fixture, that is after rounding to four decimals.
 
+How the parser uses it: an entry's brightness is the mean over its lines that have a value. If any entry has none, or the page has fewer than 2 entries, every entry is selected. Otherwise the values are sorted and split at the largest gap between neighbours; there are two groups when that gap is at least `0.15` (`SelectionClassifier.MIN_GAP`) and also larger than the spread inside each group, and the low group is reported as not selected. Unselected entries are never dropped. On the real fixtures the two groups of `rows-selectable` lie 0.42–0.45 apart, while each group spreads less than 0.13.
+
 ## Sanitisation
 
 The parser accepts any input and never throws. Before parsing it:

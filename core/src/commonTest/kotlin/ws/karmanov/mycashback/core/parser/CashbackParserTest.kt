@@ -1,10 +1,7 @@
 package ws.karmanov.mycashback.core.parser
 
-import ws.karmanov.mycashback.core.parser.fixtures.Fixtures
-import ws.karmanov.mycashback.core.parser.fixtures.toOcrPage
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CashbackParserTest {
@@ -198,28 +195,6 @@ class CashbackParserTest {
             val entries = CashbackParser.parse(OcrPage(random.nextInt(0, 2000), random.nextInt(0, 3000), lines))
             assertEquals(entries.size, entries.distinctBy { it.key to it.percent }.size)
             assertTrue(entries.none { it.name.contains('%') })
-        }
-    }
-
-    // --- real fixtures, names and percentages only (selection is checked separately) -----------------
-
-    @Test
-    fun realFixturesYieldExpectedNamesAndPercentagesInOrder() {
-        for (shot in Fixtures.REAL_SHOTS) {
-            val expected = Fixtures.realExpected(shot).entries
-            for (engine in Fixtures.ENGINES) {
-                val entries = CashbackParser.parse(Fixtures.realInput(shot, engine).toOcrPage())
-                val where = "$shot.$engine"
-                assertEquals(expected.map { it.percent }, entries.map { it.percent.value }, "$where percentages")
-                if (engine == Fixtures.VISION) {
-                    assertEquals(expected.map { it.name }, names(entries), "$where names")
-                } else {
-                    assertEquals(expected.map { categoryKey(it.name) }, entries.map { it.key }, "$where name keys")
-                }
-                assertEquals(expected.map { it.upTo }, entries.map { it.upTo }, "$where upTo")
-                assertEquals(expected.map { it.baseRate }, entries.map { it.baseRate }, "$where baseRate")
-                assertFalse(entries.any { it.name.contains('%') }, where)
-            }
         }
     }
 }

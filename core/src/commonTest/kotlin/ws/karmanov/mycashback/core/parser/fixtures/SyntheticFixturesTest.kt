@@ -20,6 +20,8 @@ class SyntheticFixturesTest {
         "no-categories",
         "noise-mix",
         "duplicates",
+        "light-theme-selection",
+        "dark-theme-single-group",
     )
 
     @Test

@@ -11,16 +11,24 @@ package ws.karmanov.mycashback.core.parser
  * 4. pair name candidates with bare percentages inside each region (see [LinePairing]); unpaired
  *    lines are dropped, which removes headings, buttons and captions;
  * 5. flag the base rate (see [BASE_RATE_KEYS]);
- * 6. sort into reading order (see [readingOrder]);
- * 7. remove duplicates: identity is `(key, percent)`, and the first entry in reading order wins
+ * 6. mark selection from brightness: dimmed entries are kept but not selected (see [SelectionClassifier]);
+ * 7. sort into reading order (see [readingOrder]);
+ * 8. remove duplicates: identity is `(key, percent)`, and the first entry in reading order wins
  *    together with its flags and display name.
  *
  * Nothing throws: odd input yields an empty list or a partial result.
  */
 object CashbackParser {
 
-    /** The cashback entries on [page], in reading order, without duplicates. Every entry is reported as selected. */
-    fun parse(page: OcrPage): List<CashbackEntry> = parseEntries(page).map { it.toEntry(selected = true) }
+    /** The cashback entries on [page], in reading order, without duplicates. */
+    fun parse(page: OcrPage): List<CashbackEntry> {
+        val parsed = parseEntries(page)
+        val selected = SelectionClassifier.selected(parsed.entries.map { it.brightness })
+        val marked = parsed.entries.zip(selected) { entry, isSelected -> entry.toEntry(isSelected) to entry.rect }
+        return readingOrder(marked, parsed.lineHeight) { it.second }
+            .map { it.first }
+            .distinctBy { it.key to it.percent }
+    }
 
     /**
      * Merges the entries of several screenshots of one import: the pages are concatenated in order
@@ -48,10 +56,13 @@ internal data class ParsedEntry(
     fun toEntry(selected: Boolean) = CashbackEntry(name, key, percent, upTo, selected, baseRate)
 }
 
-/** Parser steps 1–8, 10 and 11: every entry on [page] in reading order, duplicates removed. */
-internal fun parseEntries(page: OcrPage): List<ParsedEntry> {
+/** The entries of one page before selection, ordering and duplicate removal, with the page's median line height. */
+internal class ParsedEntries(val entries: List<ParsedEntry>, val lineHeight: Double)
+
+/** Parser steps 1–8: every entry on [page], in no particular order, duplicates included. */
+internal fun parseEntries(page: OcrPage): ParsedEntries {
     val segments = LineClassifier.classify(page)
-    if (segments.isEmpty()) return emptyList()
+    if (segments.isEmpty()) return ParsedEntries(emptyList(), 0.0)
     val lineHeight = medianLineHeight(segments)
     val layout = ColumnRegions.layout(segments, lineHeight)
     val pairing = LinePairing.pair(segments, layout.regionOf, lineHeight)
@@ -75,7 +86,7 @@ internal fun parseEntries(page: OcrPage): List<ParsedEntry> {
             brightness = listOfNotNull(nameSegment.brightness, percentSegment.brightness),
         )
     }
-    return readingOrder(selfContained + paired, lineHeight) { it.rect }.distinctBy { it.key to it.percent }
+    return ParsedEntries(selfContained + paired, lineHeight)
 }
 
 /** The median height of [segments], or 0 when there are none. */

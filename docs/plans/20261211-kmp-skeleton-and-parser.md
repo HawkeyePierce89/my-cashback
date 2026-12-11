@@ -396,19 +396,19 @@ The core is tested on the JVM and on an iOS simulator target against six real OC
 - Create: `core/fixtures/synthetic/light-theme-selection.json` (dark selected text with high contrast and pale unselected text with low contrast, on a white background), `core/fixtures/synthetic/dark-theme-single-group.json`
 - Create: tests `SelectionClassifierTest.kt`, `RealFixturesTest.kt`
 
-- [ ] write the tests first:
+- [x] write the tests first:
   - two separated groups → the low group is not selected
   - a single tight group → all selected
   - brightness absent on all lines, or on some → all selected
   - a single entry → selected
   - light-theme fixture
   - unselected entries are never dropped
-- [ ] implement the largest-gap split with documented thresholds, and wire it into `parse`
-- [ ] `RealFixturesTest`, for all six fixtures:
+- [x] implement the largest-gap split with documented thresholds, and wire it into `parse`
+- [x] `RealFixturesTest`, for all six fixtures:
   - exact entry list: name (exact for Vision, by key for PaddleOCR), percent, upTo, selected and baseRate, in order
   - `rows-selectable` must yield "Все покупки 1" selected and "Все покупки 2" not selected, both as base rates
-- [ ] tune thresholds only through documented constants; every synthetic fixture must still pass
-- [ ] run `./gradlew :core:allTests`; it must pass
+- [x] tune thresholds only through documented constants; every synthetic fixture must still pass
+- [x] run `./gradlew :core:allTests`; it must pass
 
 ### Task 9: Verify acceptance criteria
 
