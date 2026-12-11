@@ -3,6 +3,19 @@ plugins {
     alias(libs.plugins.androidKotlinMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    // The navigation routes are @Serializable; kotlinx-serialization-core comes with navigation.
+    alias(libs.plugins.kotlinSerialization)
+}
+
+// Embeds the real OCR fixtures (core/fixtures/real) into commonTest for the end-to-end import tests.
+// The paths stay relative to core/fixtures, e.g. "real/rows-dark.vision.json".
+val generateTestFixtures = tasks.register<GenerateTestFixtures>("generateTestFixtures") {
+    val root = layout.settingsDirectory.dir("core/fixtures")
+    fixturesRoot.set(root)
+    fixtures.from(fileTree(root) { include("real/*.json") })
+    fixturesRootLabel.set("core/fixtures")
+    packageName.set("ws.karmanov.mycashback.ui.testing")
+    outputDir.set(layout.buildDirectory.dir("generated/testFixtures/commonTest/kotlin"))
 }
 
 kotlin {
@@ -18,6 +31,11 @@ kotlin {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         }
         withHostTest {}
+        // The KMP library target does not package Compose resources (strings.xml) into the Android
+        // library unless Android resources are enabled; without them every stringResource fails.
+        androidResources {
+            enable = true
+        }
     }
 
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
@@ -38,12 +56,43 @@ kotlin {
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)
+            // Material 3 components, light and dark color schemes, 48 dp minimum touch targets.
+            implementation(libs.compose.material3)
+            // The shared strings.xml and the generated Res accessors.
+            implementation(libs.compose.components.resources)
+            // Keeps each screen's state holder across configuration changes, scoped to its route.
+            implementation(libs.lifecycle.viewmodel.compose)
+            // LifecycleStartEffect: the foreground signal for the cleanup and the month refresh.
+            implementation(libs.lifecycle.runtime.compose)
+            // Back stack with type-safe routes, system and predictive back, a ViewModelStore per entry.
+            implementation(libs.navigation.compose)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
+            // Parses the embedded real OCR fixtures for the end-to-end import tests.
+            implementation(libs.kotlinx.serialization.json)
+        }
+        commonTest {
+            kotlin.srcDir(generateTestFixtures.map { it.outputDir })
+        }
+        getByName("androidHostTest").dependencies {
+            // Host-only: in-memory JDBC SQLite stores for the common tests. Not packaged into the APK.
+            implementation(libs.sqldelight.sqlite.driver)
+        }
+        iosTest.dependencies {
+            // In-memory native SQLite stores for the common tests on the simulator.
+            implementation(libs.sqldelight.native.driver)
+            // runComposeUiTest for the Compose UI tests on the iOS simulator.
+            implementation(libs.compose.ui.test)
         }
     }
+}
+
+compose.resources {
+    // Res is generated in the ui package and stays internal to :shared.
+    packageOfResClass = "ws.karmanov.mycashback.ui.resources"
+    publicResClass = false
 }
 
 // Simulator for iosSimulatorArm64Test; same property as :core.

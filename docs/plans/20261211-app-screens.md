@@ -345,7 +345,7 @@ The editor and confirmation holders observe `session.currentMonth`.
 - Create: `shared/src/commonTest/kotlin/ws/karmanov/mycashback/ui/testing/TestInfrastructureTest.kt`
 - Delete: `shared/src/commonTest/kotlin/ws/karmanov/mycashback/ui/AppTitleTest.kt`
 
-- [ ] add to the catalog and to `:shared`, each with a comment stating its reason:
+- [x] add to the catalog and to `:shared`, each with a comment stating its reason:
   - material3 and components-resources;
   - lifecycle-viewmodel-compose and lifecycle-runtime-compose;
   - navigation-compose;
@@ -353,20 +353,20 @@ The editor and confirmation holders observe `session.currentMonth`.
   - ui-test (iosTest);
   - serialization-json (commonTest);
   - sqlite-driver (androidHostTest, with `withHostTest`) and native-driver (iosTest)
-- [ ] enable Android resources in the `:shared` Android target: `androidResources { enable = true }` inside `kotlin { android { ... } }`, with a comment that Compose resources are not packaged into the Android library otherwise
-- [ ] configure Compose resources so that `Res` is generated in `ws.karmanov.mycashback.ui.resources` and is internal
-- [ ] move `GenerateTestFixtures` to `buildSrc` and keep the `:core` generated output identical. Register it in `:shared` for `core/fixtures/real/*.json`, in package `ws.karmanov.mycashback.ui.testing`.
-- [ ] add `AppClock` (`fun interface AppClock { fun today(): LocalDate }`) and `SystemAppClock`, before any test helper refers to them
-- [ ] add the test helpers:
+- [x] enable Android resources in the `:shared` Android target: `androidResources { enable = true }` inside `kotlin { android { ... } }`, with a comment that Compose resources are not packaged into the Android library otherwise
+- [x] configure Compose resources so that `Res` is generated in `ws.karmanov.mycashback.ui.resources` and is internal
+- [x] move `GenerateTestFixtures` to `buildSrc` and keep the `:core` generated output identical. Register it in `:shared` for `core/fixtures/real/*.json`, in package `ws.karmanov.mycashback.ui.testing`.
+- [x] add `AppClock` (`fun interface AppClock { fun today(): LocalDate }`) and `SystemAppClock`, before any test helper refers to them
+- [x] add the test helpers:
   - `testStore()` (an in-memory driver through `createCashbackStore`, with the store dispatcher on the test scheduler);
   - `FakeClock`, which implements `AppClock` with a mutable date;
   - `realPages(shot, engine)`, which parses the embedded JSON into `OcrPage` with a minimal copy of the fixture input model
-- [ ] write a smoke test:
+- [x] write a smoke test:
   - `realPages("rows-dark", "vision")` gives entries through `CashbackImport.entries`;
   - the test store saves and reads a manual rule;
   - `FakeClock` returns the date it was set to after a change;
   - `SystemAppClock.today()` equals `Clock.System.todayIn(TimeZone.currentSystemDefault())`
-- [ ] run `./gradlew allTests` and `./gradlew :androidApp:assembleDebug` - must pass before task 7 (the `:core` fixture tests must be unchanged)
+- [x] run `./gradlew allTests` and `./gradlew :androidApp:assembleDebug` - must pass before task 7 (the `:core` fixture tests must be unchanged)
 
 ### Task 7: Session, screenshot-source contracts, container, formatting and messages
 
