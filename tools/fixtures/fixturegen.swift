@@ -135,23 +135,30 @@ struct LuminancePlane {
     let values: [Double]
 
     init(image: CGImage) {
-        width = image.width
-        height = image.height
+        let width = image.width
+        let height = image.height
+        self.width = width
+        self.height = height
         let bytesPerRow = width * 4
         var pixels = [UInt8](repeating: 0, count: bytesPerRow * height)
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(
-                  data: &pixels,
-                  width: width,
-                  height: height,
-                  bitsPerComponent: 8,
-                  bytesPerRow: bytesPerRow,
-                  space: space,
-                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-              )
-        else { fail("cannot create a bitmap context") }
-        context.interpolationQuality = .none
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { fail("cannot create the sRGB colour space") }
+        // The context writes through its data pointer when drawing, so the pointer must stay valid for
+        // the whole lifetime of the context: create, draw and release it inside withUnsafeMutableBytes.
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: bytesPerRow,
+                space: space,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+            ) else { return false }
+            context.interpolationQuality = .none
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        if !drawn { fail("cannot create a bitmap context") }
         // The bitmap's first row is the top row of the image.
         var values = [Double](repeating: 0, count: width * height)
         for i in 0..<(width * height) {

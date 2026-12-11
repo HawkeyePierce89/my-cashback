@@ -124,6 +124,21 @@ class LineClassifierTest {
     }
 
     @Test
+    fun aStrayLetterBeforeTheFirstPercentageKeepsNamesFollowing() {
+        // One letter (an icon fragment) is not a name, so names still follow their percentages.
+        for (text in listOf("Ж 5% Такси 3% Отели", "> 5% Такси 3% Отели")) {
+            val entries = segments(text).map { assertIs<SegmentKind.Entry>(it.kind, text) }
+            assertEquals(listOf("Такси" to "5", "Отели" to "3"), entries.map { it.name to it.percent.value }, text)
+        }
+    }
+
+    @Test
+    fun twoLettersBeforeTheFirstPercentageMakeNamesPrecede() {
+        val entries = segments("ЖД 5% Такси 3%").map { assertIs<SegmentKind.Entry>(it.kind) }
+        assertEquals(listOf("ЖД" to "5", "Такси" to "3"), entries.map { it.name to it.percent.value })
+    }
+
+    @Test
     fun splitNamesNeverContainAPercentage() {
         val texts = listOf(
             "5% Такси 5% Кафе и рестораны",
@@ -179,7 +194,7 @@ class LineClassifierTest {
 
     @Test
     fun badgesAndLogosAreNoise() {
-        for (text in listOf("premim", "premium", "PREMIUM", "prernium", "Premium", "tutu", "TUTU")) assertNoise(text)
+        for (text in listOf("premim", "premium", "PREMIUM", "prernium", "Premium", "premiÚm", "prémium", "tutu", "TUTU")) assertNoise(text)
     }
 
     @Test
@@ -197,7 +212,8 @@ class LineClassifierTest {
 
     @Test
     fun categoryNamesAreNotNoise() {
-        for (text in listOf("Такси", "Отели", "Кафе и рестораны", "Все покупки", "Связь, Интернет и ТВ", "Lamoda")) {
+        // "Кромешная тьма" starts with the letters of the phrase "кроме" but not with the whole word.
+        for (text in listOf("Такси", "Отели", "Кафе и рестораны", "Все покупки", "Связь, Интернет и ТВ", "Lamoda", "Кромешная тьма")) {
             val candidate = assertIs<SegmentKind.NameCandidate>(kind(text), text)
             assertEquals(text, candidate.name)
             assertEquals(categoryKey(text), candidate.key)

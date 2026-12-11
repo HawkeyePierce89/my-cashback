@@ -41,17 +41,8 @@ class RealFixturesTest {
     }
 
     @Test
-    fun rowsDarkYieldsItsExactEntries() = assertShot("rows-dark")
-
-    @Test
-    fun tiles2colYieldsItsExactEntries() = assertShot("tiles-2col")
-
-    @Test
-    fun rowsSelectableYieldsItsExactEntries() = assertShot("rows-selectable")
-
-    @Test
-    fun everyRealShotIsCovered() {
-        assertEquals(listOf("rows-dark", "tiles-2col", "rows-selectable"), Fixtures.REAL_SHOTS)
+    fun everyRealShotYieldsItsExactEntries() {
+        for (shot in Fixtures.REAL_SHOTS) assertShot(shot)
     }
 
     @Test

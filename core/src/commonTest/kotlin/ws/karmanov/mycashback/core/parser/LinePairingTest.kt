@@ -84,6 +84,21 @@ class LinePairingTest {
         )
     }
 
+    @Test
+    fun equalGapsInBothDirectionsKeepNamesAbove() {
+        // The percentage is 30 px below one name and 30 px above the other: both directions find one
+        // pair with the same total gap, and the tie goes to names above.
+        val analysis = PageAnalysis(
+            pxPage(
+                pxLine("Такси", 40, 100, 300, 130),
+                pxLine("5%", 40, 160, 90, 190),
+                pxLine("Аптеки", 40, 220, 300, 250),
+            ),
+        )
+        assertEquals(StackDirection.NAME_ABOVE, analysis.pairing().direction)
+        assertEquals(setOf("Такси" to "5%"), analysis.pairTexts())
+    }
+
     // --- same row ----------------------------------------------------------------------------------
 
     @Test

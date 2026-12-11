@@ -80,19 +80,11 @@ internal sealed interface SegmentKind {
     /** Text with no percentage that may be a category name; geometry pairs it with a [BarePercent]. */
     data class NameCandidate(val name: String, val key: String) : SegmentKind
 
-    /** Text that is never a category name. */
-    data class Noise(val reason: NoiseReason) : SegmentKind
-}
-
-internal enum class NoiseReason {
-    /** Fewer than [MIN_CANDIDATE_LETTERS] letters: icon fragments, stray digits, punctuation. */
-    FRAGMENT,
-
-    /** A badge or logo word such as "premium" or "tutu". */
-    BADGE,
-
-    /** A heading, button or caption from [NOISE_PHRASES]. */
-    PHRASE,
+    /**
+     * Text that is never a category name: fewer than [MIN_CANDIDATE_LETTERS] letters (icon fragments,
+     * stray digits, punctuation), a badge or logo word, or a heading, button or caption from [NOISE_PHRASES].
+     */
+    data object Noise : SegmentKind
 }
 
 /** A segment with a percentage needs at least this many letters besides it to be a self-contained entry. */
@@ -101,7 +93,10 @@ internal const val MIN_ENTRY_LETTERS: Int = 2
 /** A standalone name candidate needs at least this many letters; shorter text is an icon fragment. */
 internal const val MIN_CANDIDATE_LETTERS: Int = 3
 
-/** Badge words: a Latin-only word within this edit distance of one of these is noise. */
+/**
+ * Badge words: a Latin-only word within this edit distance of one of these is noise. Latin letters
+ * include accented ones, because OCR reads the badge as "premiÚm" too.
+ */
 internal val BADGE_WORDS: List<String> = listOf("premium")
 internal const val BADGE_MAX_EDIT_DISTANCE: Int = 2
 
@@ -187,10 +182,10 @@ internal object LineClassifier {
                 SegmentKind.BarePercent(match.percent, match.upTo)
             }
         }
-        if (text.count { it.isLetter() } < MIN_CANDIDATE_LETTERS) return SegmentKind.Noise(NoiseReason.FRAGMENT)
+        if (text.count { it.isLetter() } < MIN_CANDIDATE_LETTERS) return SegmentKind.Noise
         val key = categoryKey(text)
-        if (isBadge(key)) return SegmentKind.Noise(NoiseReason.BADGE)
-        if (NOISE_PHRASES.any { key == it || key.startsWith("$it ") }) return SegmentKind.Noise(NoiseReason.PHRASE)
+        if (isBadge(key)) return SegmentKind.Noise
+        if (NOISE_PHRASES.any { key == it || key.startsWith("$it ") }) return SegmentKind.Noise
         return SegmentKind.NameCandidate(text.trim { it.isNameSeparator() }, key)
     }
 
@@ -198,7 +193,7 @@ internal object LineClassifier {
     private fun isBadge(key: String): Boolean {
         val words = key.split(' ').filter { it.isNotEmpty() }
         return words.isNotEmpty() && words.all { word ->
-            word.all { it in 'a'..'z' } &&
+            word.all { it.isLatinLetter() } &&
                 (word in LOGO_WORDS || BADGE_WORDS.any { editDistance(word, it) <= BADGE_MAX_EDIT_DISTANCE })
         }
     }
@@ -231,6 +226,9 @@ internal object LineClassifier {
         return if (left < right) rect.copy(left = left, right = right) else rect
     }
 }
+
+/** A lowercase-range Latin letter: ASCII or from the Latin-1 Supplement and Latin Extended-A/B blocks. */
+private fun Char.isLatinLetter(): Boolean = this in 'a'..'z' || (this in '\u00C0'..'\u024F' && isLetter())
 
 /** Trims [text] and collapses every whitespace run to a single space. */
 internal fun normalizeWhitespace(text: String): String {

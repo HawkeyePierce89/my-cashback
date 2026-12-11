@@ -3,6 +3,7 @@
 #
 #   tools/fixtures/generate.sh vision   Apple Vision; needs only Xcode (swiftc) on macOS
 #   tools/fixtures/generate.sh paddle   PaddleOCR v5 Cyrillic; needs Docker (network on the first image build)
+#                                       and Xcode on macOS, because fixturegen annotates its output
 #   tools/fixtures/generate.sh all      both (default)
 #
 # For every core/fixtures/real/<shot>.jpg it writes <shot>.<engine>.json. Raw engine output and the
@@ -30,7 +31,7 @@ if [ ${#shots[@]} -eq 0 ]; then
 fi
 
 echo "building fixturegen"
-xcrun swiftc -O -suppress-warnings -o "$out_dir/fixturegen" "$tool_dir/fixturegen.swift"
+xcrun swiftc -O -o "$out_dir/fixturegen" "$tool_dir/fixturegen.swift"
 
 run_vision() {
   local image="$1" shot="$2"

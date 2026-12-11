@@ -72,6 +72,18 @@ class CashbackParserTest {
     }
 
     @Test
+    fun aRowIsAnchoredToTheTopOfItsFirstEntry() {
+        // Tops drift by 10 px per entry. The third is 20 px below the first, more than half the 30 px
+        // line height, so it starts a new row even though it is the leftmost.
+        val entries = parse(
+            pxLine("3% Аптеки", 40, 120, 290, 150),
+            pxLine("4% Отели", 640, 110, 890, 140),
+            pxLine("5% Такси", 340, 100, 590, 130),
+        )
+        assertEquals(listOf("Такси", "Отели", "Аптеки"), names(entries))
+    }
+
+    @Test
     fun pairedEntriesAreOrderedByTheirCombinedBox() {
         // The percentages come first in engine order, and the second row's percentage sits higher than its name.
         val entries = parse(

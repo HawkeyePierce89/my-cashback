@@ -11,8 +11,8 @@ package ws.karmanov.mycashback.core.parser
  * 4. pair name candidates with bare percentages inside each region (see [LinePairing]); unpaired
  *    lines are dropped, which removes headings, buttons and captions;
  * 5. flag the base rate (see [BASE_RATE_KEYS]);
- * 6. mark selection from brightness: dimmed entries are kept but not selected (see [SelectionClassifier]);
- * 7. sort into reading order (see [readingOrder]);
+ * 6. sort into reading order (see [readingOrder]);
+ * 7. mark selection from brightness: dimmed entries are kept but not selected (see [SelectionClassifier]);
  * 8. remove duplicates: identity is `(key, percent)`, and the first entry in reading order wins
  *    together with its flags and display name.
  *
@@ -22,12 +22,11 @@ object CashbackParser {
 
     /** The cashback entries on [page], in reading order, without duplicates. */
     fun parse(page: OcrPage): List<CashbackEntry> {
-        val parsed = parseEntries(page)
-        val selected = SelectionClassifier.selected(parsed.entries.map { it.brightness })
-        val marked = parsed.entries.zip(selected) { entry, isSelected -> entry.toEntry(isSelected) to entry.rect }
-        return readingOrder(marked, parsed.lineHeight) { it.second }
-            .map { it.first }
-            .distinctBy { it.key to it.percent }
+        val segments = LineClassifier.classify(page)
+        val lineHeight = medianLineHeight(segments)
+        val entries = readingOrder(parsedEntries(segments, lineHeight), lineHeight)
+        val selected = SelectionClassifier.selected(entries.map { it.brightness })
+        return entries.zip(selected, ParsedEntry::toEntry).distinctBy { it.key to it.percent }
     }
 
     /**
@@ -56,14 +55,8 @@ internal data class ParsedEntry(
     fun toEntry(selected: Boolean) = CashbackEntry(name, key, percent, upTo, selected, baseRate)
 }
 
-/** The entries of one page before selection, ordering and duplicate removal, with the page's median line height. */
-internal class ParsedEntries(val entries: List<ParsedEntry>, val lineHeight: Double)
-
-/** Parser steps 1–8: every entry on [page], in no particular order, duplicates included. */
-internal fun parseEntries(page: OcrPage): ParsedEntries {
-    val segments = LineClassifier.classify(page)
-    if (segments.isEmpty()) return ParsedEntries(emptyList(), 0.0)
-    val lineHeight = medianLineHeight(segments)
+/** Pipeline steps 3–5 over classified [segments]: every entry, in no particular order, duplicates included. */
+internal fun parsedEntries(segments: List<Segment>, lineHeight: Double): List<ParsedEntry> {
     val layout = ColumnRegions.layout(segments, lineHeight)
     val pairing = LinePairing.pair(segments, layout.regionOf, lineHeight)
 
@@ -86,7 +79,7 @@ internal fun parseEntries(page: OcrPage): ParsedEntries {
             brightness = listOfNotNull(nameSegment.brightness, percentSegment.brightness),
         )
     }
-    return ParsedEntries(selfContained + paired, lineHeight)
+    return selfContained + paired
 }
 
 /** The median height of [segments], or 0 when there are none. */
@@ -98,24 +91,24 @@ internal fun medianLineHeight(segments: List<Segment>): Double {
 }
 
 /**
- * Sorts [items] into reading order by the top-left anchor of their boxes. Items whose anchor tops
- * lie within half [lineHeight] of the first item of a row form that row; rows run top to bottom
- * and items within a row left to right. Equal anchors keep their input order.
+ * Sorts [entries] into reading order by the top-left anchor of their boxes. Entries whose anchor tops
+ * lie within half [lineHeight] of the first entry of a row form that row; rows run top to bottom
+ * and entries within a row left to right. Equal anchors keep their input order.
  */
-internal fun <T> readingOrder(items: List<T>, lineHeight: Double, rectOf: (T) -> Rect): List<T> {
-    val byTop = items.sortedWith(compareBy({ rectOf(it).top }, { rectOf(it).left }))
-    val rows = mutableListOf<MutableList<T>>()
+internal fun readingOrder(entries: List<ParsedEntry>, lineHeight: Double): List<ParsedEntry> {
+    val byTop = entries.sortedWith(compareBy({ it.rect.top }, { it.rect.left }))
+    val rows = mutableListOf<MutableList<ParsedEntry>>()
     var rowTop = 0.0
-    for (item in byTop) {
-        val top = rectOf(item).top
+    for (entry in byTop) {
+        val top = entry.rect.top
         if (rows.isEmpty() || top - rowTop > lineHeight / 2) {
-            rows += mutableListOf(item)
+            rows += mutableListOf(entry)
             rowTop = top
         } else {
-            rows.last() += item
+            rows.last() += entry
         }
     }
-    return rows.flatMap { row -> row.sortedBy { rectOf(it).left } }
+    return rows.flatMap { row -> row.sortedBy { it.rect.left } }
 }
 
 private fun union(a: Rect, b: Rect) = Rect(

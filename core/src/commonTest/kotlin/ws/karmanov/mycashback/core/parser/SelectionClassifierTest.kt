@@ -44,6 +44,13 @@ class SelectionClassifierTest {
     }
 
     @Test
+    fun aGapNotLargerThanTheLowGroupSpreadIsOneGroup() {
+        // The largest gap (0.30) is at the top, but the low side spreads 0.40, wider than the gap.
+        assertEquals(List(4) { true }, selected(0.1, 0.3, 0.5, 0.8))
+        assertNull(SelectionClassifier.lowGroupMax(listOf(0.1, 0.3, 0.5, 0.8)))
+    }
+
+    @Test
     fun theLowGroupMayHoldSeveralEntries() {
         assertEquals(0.2, SelectionClassifier.lowGroupMax(listOf(0.8, 0.1, 0.2, 0.9, 0.15)))
     }

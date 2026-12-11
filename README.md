@@ -81,7 +81,7 @@ tools/fixtures/generate.sh paddle   # PaddleOCR v5 Cyrillic in Docker
 tools/fixtures/generate.sh all      # both (the default)
 ```
 
-For each `core/fixtures/real/<shot>.jpg`, the tool rewrites `<shot>.vision.json` and `<shot>.paddle.json`. It never touches the hand-written `*.expected.json` files. Vision output is byte-identical between runs, so `git diff --exit-code core/fixtures` after a `vision` run checks that regeneration is reproducible. The PaddleOCR half needs Docker. The first image build also needs network access to download the pinned packages and the Cyrillic PP-OCRv5 model. After that, the container runs with `--network none`. Intermediate files go to the git-ignored `tools/fixtures/.out/`.
+For each `core/fixtures/real/<shot>.jpg`, the tool rewrites `<shot>.vision.json` and `<shot>.paddle.json`. It never touches the hand-written `*.expected.json` files. Vision output is byte-identical between runs, so `git diff --exit-code core/fixtures` after a `vision` run checks that regeneration is reproducible. The PaddleOCR half needs Docker, and like every mode it also needs Xcode on macOS, because `fixturegen` annotates its output. The first image build also needs network access to download the pinned packages and the Cyrillic PP-OCRv5 model. After that, the container runs with `--network none`. Intermediate files go to the git-ignored `tools/fixtures/.out/`.
 
 See [Parser input](docs/parser-input.md) for the fixture format and how each engine's output is converted.
 

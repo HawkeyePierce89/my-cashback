@@ -68,13 +68,10 @@ internal object ColumnRegions {
         val blocking = segments.indices.filter { segments[it].kind !is SegmentKind.NameCandidate || it in pairable }
         val loose = segments.indices.filter { segments[it].kind is SegmentKind.NameCandidate && it !in pairable }
 
-        val gutters = if (lineHeight > 0.0) {
-            freeStretches(blocking.map { segments[it].rect })
-                .filter { (left, right) -> right - left >= lineHeight }
-                .mapNotNull { (left, right) -> gutterIn(left, right, segments, loose, lineHeight) }
-        } else {
-            emptyList()
-        }
+        // lineHeight is 0 only without segments, and then there are no free stretches either.
+        val gutters = freeStretches(blocking.map { segments[it].rect })
+            .filter { (left, right) -> right - left >= lineHeight }
+            .mapNotNull { (left, right) -> gutterIn(left, right, segments, loose, lineHeight) }
 
         val regions = regions(segments, gutters)
         val regionOf = segments.map { segment -> regions.indexOfFirst { it.contains(segment.rect) } }
