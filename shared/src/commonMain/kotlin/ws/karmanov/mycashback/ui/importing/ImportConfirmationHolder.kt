@@ -312,7 +312,7 @@ class ImportConfirmationHolder(
                     _events.send(ImportConfirmationEvent.Saved(month))
                 }
                 is StoreResult.Err -> form.update { f ->
-                    f.copy(saving = false, message = messageOf(result.error, f.rows, checked))
+                    f.copy(saving = false, message = saveFailureMessage(result.error, f.rows, checked))
                 }
             }
         }
@@ -378,16 +378,6 @@ class ImportConfirmationHolder(
         }
     }
 
-    /** The message for a failed save; an invalid entry is reported by its position among all rows. */
-    private fun messageOf(error: StoreError, rows: List<ImportRow>, checked: List<ImportRow>): UiMessage {
-        if (error is StoreError.InvalidEntry) {
-            val row = checked.getOrNull(error.index)
-            val position = rows.indexOfFirst { it.id == row?.id }
-            if (position >= 0) return UiMessage.InvalidEntry(position)
-        }
-        return error.toUiMessage()
-    }
-
     private fun snapshot(): ImportConfirmationState = stateOf(form.value, bankField.state.value, monthField.state.value)
 
     private fun stateOf(form: Form, bank: BankFieldState, month: MonthFieldState): ImportConfirmationState {
@@ -410,4 +400,17 @@ class ImportConfirmationHolder(
     private fun reportFailure() {
         form.update { it.copy(message = UiMessage.StorageFailure) }
     }
+}
+
+/**
+ * The message for a failed save of the [checked] rows. The store numbers an invalid entry among the
+ * saved (checked) rows; the user sees it numbered among all [rows].
+ */
+internal fun saveFailureMessage(error: StoreError, rows: List<ImportRow>, checked: List<ImportRow>): UiMessage {
+    if (error is StoreError.InvalidEntry) {
+        val row = checked.getOrNull(error.index)
+        val position = rows.indexOfFirst { it.id == row?.id }
+        if (position >= 0) return UiMessage.InvalidEntry(position)
+    }
+    return error.toUiMessage()
 }

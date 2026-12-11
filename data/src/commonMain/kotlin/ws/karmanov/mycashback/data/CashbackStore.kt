@@ -8,6 +8,7 @@ import app.cash.sqldelight.db.SqlDriver
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -281,10 +282,7 @@ class CashbackStore internal constructor(
      * Which of [currentMonth] and the month after it have at least one readable rule of any bank. A
      * rule whose stored percent [Percent.parse] rejects does not count.
      */
-    suspend fun monthsWithRules(currentMonth: YearMonth): Set<YearMonth> {
-        val months = writableMonthCodes(currentMonth)
-        return withDatabase { db.cashbackRuleQueries.monthPercentsAmong(months, ::MonthPercent).executeAsList().readableMonths() }
-    }
+    suspend fun monthsWithRules(currentMonth: YearMonth): Set<YearMonth> = monthsWithRulesFlow(currentMonth).first()
 
     /**
      * Which of [currentMonth] and the month after it have at least one readable rule, of bank
@@ -367,7 +365,7 @@ class CashbackStore internal constructor(
             .flowOn(dispatcher)
     }
 
-    /** The recency counter, which every successful import and manual rule increments. For tests. */
+    /** The recency counter, which every successful import, manual rule and rule edit increments. For tests. */
     internal suspend fun recencyCounterValue(): Long =
         withDatabase { db.recencyCounterQueries.recencyCounterValue().executeAsOne() }
 }

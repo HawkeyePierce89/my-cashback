@@ -587,7 +587,7 @@ class RuleEditorHolderTest {
 
         dispatcher.hold()
         moveTo(f, LocalDate(2027, 1, 1))
-        assertTrue(dispatcher.heldCount > 0, "the deletion waits on the held store dispatcher")
+        assertEquals(1, dispatcher.heldCount, "only the deletion waits; no re-check read was queued behind it")
         assertEquals(january, f.session.currentMonth.value)
         assertEquals(december, f.session.cleanedMonth.value)
 

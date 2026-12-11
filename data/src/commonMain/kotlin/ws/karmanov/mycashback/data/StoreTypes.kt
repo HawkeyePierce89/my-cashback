@@ -45,8 +45,9 @@ enum class RuleSource(internal val dbValue: String) {
  *   does not know.
  * @property displayName the dictionary display name of a known category; for an unknown category (or
  *   a known id no longer in the dictionary) the stored display name.
- * @property recognizedName the name OCR read from the screenshot, for an imported rule; null for a
- *   rule entered by hand.
+ * @property recognizedName the name OCR read from the screenshot, kept as provenance. Null for a
+ *   rule entered by hand and for an import row the user added; an edit that keeps the category
+ *   identity keeps it.
  * @property baseRate whether this is the base rate "Всё остальное".
  */
 data class StoredRule(

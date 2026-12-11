@@ -210,7 +210,9 @@ enum class ScreenshotFailure { IMAGE_UNREADABLE, RECOGNITION_FAILED }
 An implementation must follow these rules:
 
 - `pickScreenshots()` shows the platform picker and returns one `OcrPage` per screenshot, in the order the user picked them. Each page is converted as [Parser input](parser-input.md) describes. A closed picker returns `Cancelled`. A file that cannot be decoded returns `Failed(IMAGE_UNREADABLE)`. A failed OCR pass returns `Failed(RECOGNITION_FAILED)`. The app shows a Russian message for each reason. Exceptions are tolerated, and count as `RECOGNITION_FAILED`.
-- `deliveredPages` emits one list of pages for each import that arrives from outside the app. The root collects it for as long as the app runs, and each emission follows the same path as a pick. A source with nothing to deliver returns `emptyFlow()`.
+- `deliveredPages` emits one list of pages for each import that arrives from outside the app, and each emission follows the same path as a pick. A source with nothing to deliver returns `emptyFlow()`.
+  - The root composition collects it. On Android it is collected again after every Activity recreation (rotation, process restore), so the flow must be hot, must not replay an import it already delivered, and should buffer deliveries made while no Activity is shown.
+  - An exception from the flow shows `RECOGNITION_FAILED` once and stops delivery until the composition is recreated. Report a failed import as a value, not as an exception.
 - It must not do networking.
 
 To enable imports, pass the source to the container:
@@ -223,6 +225,8 @@ AppContainer(createCashbackStore(directory), SystemAppClock, screenshotSource = 
 ```
 
 With a non-null source, "Добавить" offers the choice between screenshots and manual entry, and `deliveredPages` is collected. With a null source, the import entry point is hidden.
+
+Known gap for the next stage: "Добавить" from the overview hint carries a bank and a month (`AddPrefill`), but only the manual branch of the chooser uses it. `ImportLauncher.pick()` and `Route.ImportConfirmation` carry no prefill, so an import started from the hint opens the confirmation with an empty bank and the default month. Pass the prefill through to the confirmation's `BankField` and `MonthField` (a prefilled month counts as picked by hand) when the source is added.
 
 ## Tests
 

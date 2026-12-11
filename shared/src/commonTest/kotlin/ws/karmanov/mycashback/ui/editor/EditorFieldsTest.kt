@@ -3,6 +3,7 @@
 package ws.karmanov.mycashback.ui.editor
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -19,6 +20,7 @@ import ws.karmanov.mycashback.ui.app.AppSession
 import ws.karmanov.mycashback.ui.overview.MonthChoice
 import ws.karmanov.mycashback.ui.testing.FailingDriver
 import ws.karmanov.mycashback.ui.testing.FakeClock
+import ws.karmanov.mycashback.ui.testing.HeldDispatcher
 import ws.karmanov.mycashback.ui.testing.inMemoryDriver
 import ws.karmanov.mycashback.ui.testing.testStore
 import kotlin.test.Test
@@ -199,6 +201,28 @@ class EditorFieldsTest {
     }
 
     @Test
+    fun aDefaultThatArrivesAfterAManualPickDoesNotOverwriteIt() = runTest {
+        val dispatcher = HeldDispatcher(StandardTestDispatcher(testScheduler))
+        val store = testStore(dispatcher = dispatcher)
+        store.save("Альфа", december)
+        val f = monthFixture(store, LocalDate(2026, 12, 22), bank = "Тинькофф")
+        assertEquals(december, f.state.selected)
+
+        // "Альфа" has December rules, so its default on the 22nd is January; the lookup is held.
+        dispatcher.hold()
+        f.bank.value = "Альфа"
+        runCurrent()
+        assertEquals(1, dispatcher.heldCount, "the default lookup waits on the held store dispatcher")
+
+        f.month.pick(MonthChoice.CURRENT)
+        dispatcher.release()
+        runCurrent()
+
+        assertEquals(december, f.state.selected, "the late default kept the user's pick")
+        assertTrue(f.state.pickedByHand)
+    }
+
+    @Test
     fun aPrefilledMonthCountsAsPickedByHand() = runTest {
         val store = testStore()
         store.save("Альфа", december)
@@ -303,7 +327,7 @@ class EditorFieldsTest {
 
     @Test
     fun anExactNameIsShownAsTheDictionaryCategory() {
-        val picker = CategoryPicker.typed("  кафе ")
+        val picker = CategoryPicker.empty().onTextChange("  кафе ")
         assertEquals("restaurants", picker.category?.id)
         assertEquals(MatchKind.EXACT, picker.match)
         assertFalse(picker.offersNew)
@@ -312,7 +336,7 @@ class EditorFieldsTest {
 
     @Test
     fun aTolerantMatchIsShownAsTheDictionaryCategoryWithoutTheNewOption() {
-        val picker = CategoryPicker.typed("Медицинскне клиники")
+        val picker = CategoryPicker.empty().onTextChange("Медицинскне клиники")
         assertEquals("medicine", picker.category?.id)
         assertEquals(MatchKind.TOLERANT, picker.match)
         assertFalse(picker.offersNew)
@@ -322,7 +346,7 @@ class EditorFieldsTest {
 
     @Test
     fun anUnknownNameIsOfferedAsNew() {
-        val picker = CategoryPicker.typed("  Лунные   прогулки ")
+        val picker = CategoryPicker.empty().onTextChange("  Лунные   прогулки ")
         assertTrue(picker.offersNew)
         assertNull(picker.category)
         assertEquals(CategoryResolution.New("Лунные прогулки", "лунные прогулки"), picker.resolution)
@@ -334,7 +358,7 @@ class EditorFieldsTest {
     @Test
     fun emptyTextOffersNothing() {
         for (text in listOf("", "   ", "...")) {
-            val picker = CategoryPicker.typed(text)
+            val picker = CategoryPicker.empty().onTextChange(text)
             assertEquals(CategoryResolution.Empty, picker.resolution, text)
             assertFalse(picker.offersNew, text)
             assertNull(picker.choice, text)
@@ -345,7 +369,7 @@ class EditorFieldsTest {
     @Test
     fun pickingASuggestionAndTypingAgain() {
         val taxi = CategoryDictionary.byId("taxi")!!
-        val picked = CategoryPicker.typed("такс").pick(taxi)
+        val picked = CategoryPicker.empty().onTextChange("такс").pick(taxi)
         assertEquals(taxi.displayName, picked.text)
         assertEquals(taxi, picked.picked)
         assertEquals(CategoryChoice.Known("taxi"), picked.choice)
@@ -372,7 +396,7 @@ class EditorFieldsTest {
         assertEquals("Лунные прогулки", gone.text)
         assertNull(gone.picked)
 
-        assertEquals(CategoryPicker.of("taxi", "x"), CategoryPicker.typed("x").pick(CategoryDictionary.byId("taxi")!!))
+        assertEquals(CategoryPicker.of("taxi", "x"), CategoryPicker.empty().onTextChange("x").pick(CategoryDictionary.byId("taxi")!!))
     }
 
     // --- PercentField ---

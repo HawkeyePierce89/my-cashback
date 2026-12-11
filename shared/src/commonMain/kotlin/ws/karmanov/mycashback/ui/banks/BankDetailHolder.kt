@@ -223,7 +223,11 @@ class BankDetailHolder(
         val availability = session.currentMonth.flatMapLatest { current ->
             store.monthsWithRulesFlow(current, bankId)
                 .map { months -> current to months }
-                .catch { reportFailure() }
+                // A failed read still resolves the shown month, so the bank's rules are read.
+                .catch {
+                    reportFailure()
+                    emit(current to emptySet())
+                }
         }
         return combine(availability, selectedMonth) { (current, months), selected ->
             val next = current.plusMonth()
@@ -241,21 +245,19 @@ class BankDetailHolder(
     }
 
     /** The bank's rules of the shown month. */
-    private fun rulesOfShownMonth(): Flow<Unit> =
+    private fun rulesOfShownMonth(): Flow<*> =
         shownMonth.filterNotNull()
             .distinctUntilChanged()
             .flatMapLatest { month ->
                 store.bankRules(bankId, month)
-                    .map { rules -> month to rules }
+                    .onEach { rules ->
+                        _state.update {
+                            // Ignore the rules of a month that is no longer shown.
+                            if (month != it.month) it else it.copy(rules = rules, loaded = true)
+                        }
+                    }
                     .catch { reportFailure() }
             }
-            .onEach { (month, rules) ->
-                _state.update {
-                    // Ignore the rules of a month that is no longer shown.
-                    if (month != it.month) it else it.copy(rules = rules, loaded = true)
-                }
-            }
-            .map { }
 
     /** Runs a store write; an unexpected failure becomes [UiMessage.StorageFailure] and gives null. */
     private suspend fun <T> guarded(write: suspend () -> T): T? =

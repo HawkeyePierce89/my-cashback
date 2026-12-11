@@ -86,9 +86,9 @@ StoredRule(id: RuleId, bank: Bank, month: YearMonth, categoryId: String?, displa
            recognizedName: String?, percent: Percent, upTo: Boolean, baseRate: Boolean, source: RuleSource)
 ```
 
-`displayName` is the dictionary display name of a known category, and the stored display name of an unknown one (or of a known id that is no longer in the dictionary). `recognizedName` is the name OCR read, for an imported rule; it is null for a rule entered by hand.
+`displayName` is the dictionary display name of a known category, and the stored display name of an unknown one (or of a known id that is no longer in the dictionary). `recognizedName` is the name OCR read, kept as provenance. It is null for a rule entered by hand and for an import row the user added; an edit that keeps the category identity keeps it, even though the edited rule's source is `manual`.
 
-Every read skips a rule whose stored percent is unreadable. See [Unreadable stored percents](#unreadable-stored-percents).
+Every read except `bankHasRules` skips a rule whose stored percent is unreadable. See [Unreadable stored percents](#unreadable-stored-percents).
 
 ### Category search and resolution
 
@@ -144,7 +144,7 @@ The schema is version 1. It lives in `data/src/commonMain/sqldelight/ws/karmanov
 | `category_identity` | `TEXT NOT NULL`, non-empty. See [Category identity](#category-identity). |
 | `category_id` | `TEXT`, the dictionary id; null for an unknown category. When set, it is non-empty. |
 | `display_name` | `TEXT NOT NULL`, non-empty. The name shown for the rule. |
-| `recognized_name` | `TEXT`, nullable. The name as OCR read it; null for a manual rule. |
+| `recognized_name` | `TEXT`, nullable. The name as OCR read it. Null for a rule entered by hand and for an import row the user added; kept by an edit that keeps the category identity. |
 | `percent` | `TEXT NOT NULL`, non-empty. The canonical `Percent` string, such as `"1.5"`. |
 | `up_to` | Boolean (`INTEGER` 0 or 1). Whether the rate was "до N%". |
 | `base_rate` | Boolean (`INTEGER` 0 or 1). Whether this is the base rate for all other purchases. |
@@ -172,7 +172,7 @@ A one-row table:
 `category_identity` is what makes two rules of one bank and month the same category:
 
 - a known category is `"id:" + categoryId`;
-- an unknown one is `"key:" + categoryKey`, the `ImportedEntry.key` or the key of the normalised free text.
+- an unknown one is `"key:" + key`, where `key` comes from `CategoryCatalog.resolve` of the `FreeText` category, for imports and manual rules alike.
 
 The prefixes make a collision impossible, even when an id and a key are spelled the same. Both kinds are built by one internal value type, `CategoryIdentity`.
 
@@ -220,9 +220,9 @@ The store implements the month rules. It never reads the clock: every call that 
 
 ### Recency
 
-`banks()` lists the most recently used bank first. "Used" means a successful `saveImport` or `saveManualRule` for the bank. The order is persistent and does not depend on the clock:
+`banks()` lists the most recently used bank first. "Used" means a successful `saveImport`, `saveManualRule` or `replaceRule` for the bank. An edit bumps the destination bank, including when the rule moves to another bank. The order is persistent and does not depend on the clock:
 
-1. Every successful import or manual rule runs, as the last step of its transaction:
+1. Every successful import, manual rule or rule edit runs, as the last step of its transaction:
 
    ```sql
    UPDATE recency_counter SET value = value + 1 WHERE id = 1;
@@ -280,12 +280,14 @@ The new rule keeps the original's `recognized_name` only when its category ident
 
 ## Unreadable stored percents
 
-`percent` is stored as text. A value that `Percent.parse` rejects ("abc", "0", "150") can only come from outside the app, but it must not break the screens. Every read skips such a rule as if it did not exist:
+`percent` is stored as text. A value that `Percent.parse` rejects ("abc", "0", "150") can only come from outside the app, but it must not break the screens. Every read except `bankHasRules` skips such a rule as if it did not exist:
 
 - `overview` leaves it out, and the bank is still listed, in `banksWithoutRules` when it has no other rule;
 - `bankRules` and `ruleAt` leave it out;
 - `rule(id)` gives `RuleNotFound`;
 - `monthsWithRules` and `monthsWithRulesFlow` do not count it.
+
+The one exception is `bankHasRules`, a plain count: it still counts such a rule, so a bank whose only rule for a month is unreadable gets the "already has rules" month default and replace warning.
 
 A parseable non-canonical value, such as "1.50" or "1,5", is read as its canonical percent (`1.5`), so it compares correctly when the best offers are marked.
 

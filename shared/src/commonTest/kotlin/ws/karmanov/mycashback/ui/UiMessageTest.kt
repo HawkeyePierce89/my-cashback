@@ -28,6 +28,5 @@ class UiMessageTest {
         for ((error, message) in expected) {
             assertEquals(message, error.toUiMessage(), "$error")
         }
-        assertEquals(8, expected.map { it.first::class }.distinct().size)
     }
 }

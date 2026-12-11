@@ -21,7 +21,8 @@ import ws.karmanov.mycashback.data.CategoryResolution
  * Instances are immutable; every change returns a new picker. Two pickers are equal when their text
  * and picked category are.
  */
-class CategoryPicker private constructor(
+@ConsistentCopyVisibility
+data class CategoryPicker private constructor(
     /** The text in the field. */
     val text: String,
     /** The dictionary category picked from the suggestions, or null for typed text. */
@@ -65,19 +66,9 @@ class CategoryPicker private constructor(
     /** The picker after the user picked [category] from the suggestions. */
     fun pick(category: Category): CategoryPicker = CategoryPicker(category.displayName, category)
 
-    override fun equals(other: Any?): Boolean =
-        other is CategoryPicker && other.text == text && other.picked == picked
-
-    override fun hashCode(): Int = 31 * text.hashCode() + (picked?.hashCode() ?: 0)
-
-    override fun toString(): String = "CategoryPicker(text=$text, picked=${picked?.id})"
-
     companion object {
         /** An empty picker. */
         fun empty(): CategoryPicker = CategoryPicker("", null)
-
-        /** A picker with [text] typed in. */
-        fun typed(text: String): CategoryPicker = CategoryPicker(text, null)
 
         /**
          * A picker preloaded with a stored category: the dictionary category [categoryId] when the

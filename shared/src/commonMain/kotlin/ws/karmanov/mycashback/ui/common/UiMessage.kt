@@ -37,9 +37,6 @@ sealed interface UiMessage {
 
     /** The screenshots could not be read. */
     data class ScreenshotFailed(val reason: ScreenshotFailure) : UiMessage
-
-    /** Nothing was recognised on the screenshots. */
-    data object NothingRecognised : UiMessage
 }
 
 /** The message for a store error. Exhaustive: a new [StoreError] does not compile until it is mapped. */

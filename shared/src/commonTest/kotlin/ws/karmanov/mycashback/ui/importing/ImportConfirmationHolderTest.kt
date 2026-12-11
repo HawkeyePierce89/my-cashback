@@ -22,6 +22,7 @@ import ws.karmanov.mycashback.data.CategoryResolution
 import ws.karmanov.mycashback.data.ConfirmedEntry
 import ws.karmanov.mycashback.data.RuleId
 import ws.karmanov.mycashback.data.RuleSource
+import ws.karmanov.mycashback.data.StoreError
 import ws.karmanov.mycashback.data.StoreResult
 import ws.karmanov.mycashback.data.StoredRule
 import ws.karmanov.mycashback.ui.app.AppSession
@@ -382,6 +383,46 @@ class ImportConfirmationHolderTest {
         f.holder.messageShown()
         runCurrent()
         assertNull(f.state.message)
+    }
+
+    @Test
+    fun aMonthThatExpiresBetweenTheTapAndTheWriteIsAMessage() = runTest {
+        val store = testStore()
+        val f = confirmation(store, date = LocalDate(2026, 12, 31))
+        f.holder.onBankChange("Альфа")
+        f.holder.pickMonth(MonthChoice.CURRENT)
+        runCurrent()
+        assertTrue(f.state.canSave)
+
+        // The month moves between the tap and the write: the store refuses December.
+        f.clock.date = LocalDate(2027, 1, 1)
+        f.session.onForeground()
+        f.holder.save()
+        runCurrent()
+
+        assertEquals(UiMessage.MonthNotWritable, f.state.message)
+        assertFalse(f.state.saving)
+        assertTrue(f.events.isEmpty())
+        assertNotNull(f.pending[f.importId])
+    }
+
+    @Test
+    fun anInvalidEntryIsNumberedAmongAllRows() = runTest {
+        val f = confirmation(testStore())
+        // Rows 0..2 are checked, row 3 is not; uncheck row 0 so the saved rows are 1 and 2.
+        f.holder.toggleRow(f.rows[0].id)
+        f.holder.toggleRow(f.rows[3].id)
+        runCurrent()
+        val rows = f.rows
+        val checked = rows.filter { it.checked }
+        assertEquals(listOf(rows[1], rows[2], rows[3]), checked)
+
+        // The store's index 1 among the saved rows is row 2 of the screen.
+        assertEquals(UiMessage.InvalidEntry(2), saveFailureMessage(StoreError.InvalidEntry(1), rows, checked))
+        // An index the saved rows do not have falls back to the store's own number.
+        assertEquals(UiMessage.InvalidEntry(7), saveFailureMessage(StoreError.InvalidEntry(7), rows, checked))
+        // Other errors map as everywhere else.
+        assertEquals(UiMessage.EmptyBankName, saveFailureMessage(StoreError.EmptyBankName, rows, checked))
     }
 
     // --- Leaving ---

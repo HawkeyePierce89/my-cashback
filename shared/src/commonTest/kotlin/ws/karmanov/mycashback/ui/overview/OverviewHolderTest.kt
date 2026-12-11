@@ -355,6 +355,30 @@ class OverviewHolderTest {
     }
 
     @Test
+    fun aFailedFirstReadIsRetriedByTheNextQuery() = runTest {
+        lateinit var driver: FailingDriver
+        val store = testStore(openDriver = { FailingDriver(inMemoryDriver()).also { driver = it } })
+        store.save("Альфа", december)
+
+        // Every read at start fails, the months with rules included.
+        driver.failing = true
+        val f = fixture(store)
+        assertEquals(UiMessage.StorageFailure, f.state.message)
+        assertFalse(f.state.loaded)
+        f.holder.messageShown()
+
+        // The shown month was still resolved, so the next query reads the overview again.
+        driver.failing = false
+        f.holder.onQueryChange("такси")
+        advanceTimeBy(SEARCH_DEBOUNCE_MILLIS + 1)
+        runCurrent()
+        assertNull(f.state.message)
+        assertTrue(f.state.loaded)
+        assertEquals(december, f.state.month)
+        assertEquals(listOf("Такси"), f.state.titles())
+    }
+
+    @Test
     fun aStoreThatCannotOpenGivesAMessage() = runTest {
         val f = fixture(store = testStore(openDriver = { error("cannot open (test)") }))
 

@@ -54,7 +54,6 @@ private fun resourceOf(message: UiMessage): ResourceText =
             ScreenshotFailure.IMAGE_UNREADABLE -> ResourceText(Res.string.message_image_unreadable)
             ScreenshotFailure.RECOGNITION_FAILED -> ResourceText(Res.string.message_recognition_failed)
         }
-        UiMessage.NothingRecognised -> ResourceText(Res.string.message_nothing_recognised)
     }
 
 /** The text the user reads for [message]. */

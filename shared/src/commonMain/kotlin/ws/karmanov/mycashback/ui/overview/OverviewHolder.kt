@@ -171,7 +171,12 @@ class OverviewHolder(
         val availability = session.currentMonth.flatMapLatest { current ->
             store.monthsWithRulesFlow(current)
                 .map { months -> current to months }
-                .catch { reportFailure() }
+                // A failed read still resolves the shown month, so the overview is read (and retried
+                // by the next query) instead of the screen staying blank until the month changes.
+                .catch {
+                    reportFailure()
+                    emit(current to emptySet())
+                }
         }
         return combine(availability, selectedMonth) { (current, months), selected ->
             val next = current.plusMonth()
@@ -199,7 +204,7 @@ class OverviewHolder(
     }
 
     /** The overview of the shown month for the debounced query. */
-    private fun overviewOfShownMonth(): Flow<Unit> {
+    private fun overviewOfShownMonth(): Flow<*> {
         val appliedQuery = queryInput
             .debounce { if (it.isEmpty()) 0 else SEARCH_DEBOUNCE_MILLIS }
             .distinctUntilChanged()
@@ -207,11 +212,9 @@ class OverviewHolder(
             .distinctUntilChanged()
             .flatMapLatest { (month, query) ->
                 store.overview(month, query)
-                    .map { overview -> overview to query }
+                    .onEach { overview -> show(overview, query) }
                     .catch { reportFailure() }
-                    .onEach { (overview, query) -> show(overview, query) }
             }
-            .map { }
     }
 
     private fun show(overview: MonthOverview, query: String) {

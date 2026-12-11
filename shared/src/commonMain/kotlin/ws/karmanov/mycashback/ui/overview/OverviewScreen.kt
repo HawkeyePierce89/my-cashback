@@ -140,7 +140,8 @@ fun OverviewScreen(
                     )
                 }
                 SearchField(state.query, holder::onQueryChange, holder::clearQuery)
-                Groups(state, onOpenBank, onAddForBank = { onAdd(holder.onAddForBank(it)) })
+                // Until the shown month's overview arrives, the lines of the previous month are not shown.
+                if (state.loaded) Groups(state, onOpenBank, onAddForBank = { onAdd(holder.onAddForBank(it)) })
             }
         }
     }
