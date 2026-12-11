@@ -278,6 +278,10 @@
 					"-framework",
 					Shared,
 					"-lsqlite3",
+					"-framework",
+					Vision,
+					"-framework",
+					PhotosUI,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = ws.karmanov.mycashback;
 				PRODUCT_NAME = iosApp;
@@ -311,6 +315,10 @@
 					"-framework",
 					Shared,
 					"-lsqlite3",
+					"-framework",
+					Vision,
+					"-framework",
+					PhotosUI,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = ws.karmanov.mycashback;
 				PRODUCT_NAME = iosApp;

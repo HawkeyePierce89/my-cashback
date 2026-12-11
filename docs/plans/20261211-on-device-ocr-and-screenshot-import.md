@@ -385,24 +385,41 @@ Decisions made in this plan:
 - Create: `shared/src/iosMain/kotlin/ws/karmanov/mycashback/ui/importing/ios/{CgImagePixels,VisionRecognizer,PhotoPicker,IosScreenshotSource}.kt`
 - Modify: `shared/src/iosMain/kotlin/ws/karmanov/mycashback/ui/MainViewController.kt`, `shared/build.gradle.kts` (linker options for Vision and PhotosUI on the test binaries), `iosApp/iosApp.xcodeproj/project.pbxproj` (`OTHER_LDFLAGS`: `-framework Vision -framework PhotosUI`)
 - Create: `shared/src/iosTest/kotlin/ws/karmanov/mycashback/ui/importing/ios/{VisionImportTest,VisionBrightnessTest}.kt`
+- Create (added): `shared/src/iosMain/.../importing/ios/ImageDecoding.kt`, `shared/src/iosTest/.../importing/ios/{ImageDecodingTest,VisionTestSupport}.kt`
 
-- [ ] Decoding: `CGImageSourceCreateThumbnailAtIndex` with `CreateThumbnailWithTransform` (applies the orientation) and `ThumbnailMaxPixelSize` set to the longest side, capped so the decoded image stays ≤ 8.4 MP. It is drawn into an sRGB RGBA8 context exactly as `fixturegen` does, and `CgImagePixels` supplies the pixels. Unreadable data gives `IMAGE_UNREADABLE`.
-- [ ] `VisionRecognizer`:
+- [x] Decoding: `CGImageSourceCreateThumbnailAtIndex` with `CreateThumbnailWithTransform` (applies the orientation) and `ThumbnailMaxPixelSize` set to the longest side, capped so the decoded image stays ≤ 8.4 MP. It is drawn into an sRGB RGBA8 context exactly as `fixturegen` does, and `CgImagePixels` supplies the pixels. Unreadable data gives `IMAGE_UNREADABLE`.
+  - Done in `ImageDecoding.kt`, with `CreateThumbnailFromImageAlways` so an embedded EXIF thumbnail is never used. The upright original size comes from the image properties (`PixelWidth`/`PixelHeight`, sides swapped for orientations 5–8) and is what the page reports when the image was scaled down. `maxPixelSize` rounds the short side up and steps down until the product is ≤ 8,400,000. ImageIO decodes a truncated JPEG as a complete, partly grey image, so truncation is not detected; noise, an empty file and a JPEG start marker followed by noise are unreadable.
+- [x] `VisionRecognizer`:
   - the settings from Overview; each `VerticalTiling` tile is a cropped `CGImage`;
   - `perform` runs on a background queue inside `suspendCancellableCoroutine`, with `request.cancel()` on cancellation;
   - boxes are converted from Vision's bottom-left origin per tile to the original pixels, then built through `OcrPageBuilder`;
   - an error gives `RECOGNITION_FAILED`.
-- [ ] `PhotoPicker`: `PHPickerViewController` with `PHPickerConfiguration()` (no photo library, so no permission and no Info.plist key), `selectionLimit = limit` and `filter = imagesFilter`, presented from the hosting view controller. Results are `NSItemProvider` handles, loaded with `loadDataRepresentation` into memory (no file copy).
-- [ ] `createIosAppContainer` passes an `IosScreenshotSource`, and `MainViewController` gives it the presenting controller.
-- [ ] Tests on the simulator:
+  - Done. The request runs on the global default queue and its `CGImage` tile is released there when Vision is done, so a cancelled request never loses its image. A cancelled run checks `ensureActive()` before the next tile and drops the late result. Lines keep Vision's order within a tile, and the tiles go top to bottom.
+- [x] `PhotoPicker`: `PHPickerViewController` with `PHPickerConfiguration()` (no photo library, so no permission and no Info.plist key), `selectionLimit = limit` and `filter = imagesFilter`, presented from the hosting view controller. Results are `NSItemProvider` handles, loaded with `loadDataRepresentation` into memory (no file copy).
+  - Done. The picker presents from the top-most controller presented over the host, holds the host weakly and holds its delegate strongly while it is on screen. An empty result, a swipe-down (`presentationControllerDidDismiss`) or no attached host gives `Cancelled`, and a cancelled caller dismisses the picker. `loadImageData` loads `public.image` with `loadDataRepresentation` and cancels its `NSProgress` on cancellation. The picker UI itself is not automated: it runs out of process, so there is no simulator test of picking (manual acceptance in Post-Completion).
+- [x] `createIosAppContainer` passes an `IosScreenshotSource`, and `MainViewController` gives it the presenting controller.
+  - `createIosAppContainer(directory, picker)` builds the source; `MainViewController` attaches the `ComposeUIViewController` to the same picker. The import entry point is therefore visible on iOS now. `StoreWiringTest` checks that the container has an `IosScreenshotSource`.
+- [x] Tests on the simulator:
   - `VisionImportTest`: each real screenshot (embedded bytes) through the real Vision pipeline and `CashbackImport.entries`, compared in full with `<shot>.import.json`; timing is logged;
   - an orientation-tagged copy written with `CGImageDestination` gives the same entries;
   - a 5× stacked `rows-selectable` gives repeated lines;
   - garbage bytes give `IMAGE_UNREADABLE`;
   - `VisionBrightnessTest` (the iOS decoding check, separate from the shared same-pixel regression of Task 5, which also runs on the iOS targets through `allTests`): brightness through the app's own decoding and `CgImagePixels` on the fixture boxes of both engines' fixtures matches the committed values within 0.001.
   - Measure language correction off and on, and record both.
-- [ ] Build the iOS app with `xcodebuild` into `build/ios.noindex`. Check that `Info.plist` has no new usage-description keys.
-- [ ] Run the gates. They must pass before Task 12.
+  - **Vision on the simulator needs a booted device.** In a process started with `simctl spawn --standalone`, which is how KGP runs `iosSimulatorArm64Test` by default, every Vision request (text recognition, even plain text-rectangle detection) succeeds with zero results and no error. The same binary on a booted simulator recognises everything. `shared/build.gradle.kts` therefore sets `standalone = false` on the `:shared` simulator test task, boots `iosSimulatorDevice` first (`simctl bootstatus -b`), and shuts it down afterwards through `shutdownTestSimulator`, unless it was already running. `:core` and `:data` keep the standalone default.
+  - Results on the iPhone 17 simulator (iOS 26.5), language correction off:
+    - all three screenshots give exactly their `.import.json` entries. Line counts: rows-dark 5, tiles-2col 7, rows-selectable 18 (the macOS fixture has 19);
+    - time per screenshot: rows-dark 1.0–1.3 s (the first request, with Vision's model load), tiles-2col 0.7–1.0 s, rows-selectable 0.8 s;
+    - the orientation-tagged copy (stored turned 90° clockwise, EXIF orientation 8, JPEG) is decoded upright at 797 × 1280 and gives the same entries in 0.8 s;
+    - the 797 × 6400 stack gives 90 lines for 18 × 5, each line once per copy at IoU ≥ 0.7 (minimum 0.737), in 3.9 s, and its import equals the single screenshot's. All category lines (those with a "%") read the same as in the single run. 16 of the 90 lines are read differently, all of them decorations: the "premium" badge (e.g. "premičm"), the tutu logo ("CUCU", "tUtU") and the trailing dash of "Только по кредитной карте-". The test therefore requires the same text (ignoring case) only for lines with a percent, and logs the rest;
+    - cancelling 300 ms into the stacked run returns at 341 ms;
+    - an `NSItemProvider` holding a real JPEG goes through `IosScreenshotSource` (loaded in memory) to the expected entries; a text-only provider and a foreign `Screenshot` are `IMAGE_UNREADABLE`;
+    - brightness on the app's decoding: 61 lines of both engines' fixtures, maximum deviation 0.00005 (tolerance 0.001).
+  - Language correction, measured on all three screenshots: **off** reaches all expected entries (5, 4 and 10); **on** reaches them on tiles-2col and rows-selectable, but on rows-dark it reads the telecom line so that it matches `TOLERANT` instead of `EXACT`. Correction stays off, as the Overview decided. Times are the same within noise (off 0.7–1.0 s, on 0.7–1.0 s).
+- [x] Build the iOS app with `xcodebuild` into `build/ios.noindex`. Check that `Info.plist` has no new usage-description keys.
+  - Builds; the built `Info.plist` has no `*UsageDescription` key, and the app links `Vision`, `PhotosUI` and `ImageIO` (`otool -L`).
+- [x] Run the gates. They must pass before Task 12.
+  - All pass: `allTests` (`:shared` on iOS 225 tests, with the Vision tests on the booted simulator), assembleDebug/Release, lintDebug, testDebugUnitTest, `:androidApp:check`, the migration check, `-p buildSrc test`, `connected-api26.sh` (24/24 on API 26, `emulator-5554`) and the iOS app build.
 
 ### Task 12: Verify acceptance criteria
 

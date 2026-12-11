@@ -51,9 +51,10 @@ kotlin {
             baseName = "Shared"
             isStatic = true
         }
-        // The SQLDelight native driver needs the system SQLite. The static framework leaves this to
-        // the app (OTHER_LDFLAGS), but the test executables are linked here.
-        target.binaries.configureEach { linkerOpts("-lsqlite3") }
+        // The SQLDelight native driver needs the system SQLite, and the screenshot import Vision and
+        // PhotosUI. The static framework leaves these to the app (OTHER_LDFLAGS), but the test
+        // executables are linked here.
+        target.binaries.configureEach { linkerOpts("-lsqlite3", "-framework", "Vision", "-framework", "PhotosUI") }
     }
 
     sourceSets {
@@ -110,6 +111,40 @@ kotlin.targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarge
     testRuns.configureEach {
         deviceId = iosSimulatorDevice.get()
     }
+}
+
+// Apple Vision finds no text at all, without an error, in a process started with
+// `simctl spawn --standalone`, KGP's default, which runs without the booted simulator's services.
+// The Vision tests (VisionImportTest) therefore run on a booted simulator: the test task boots the
+// device first and shuts it down when it is done, unless it was already running.
+val simulatorBootedByTests = layout.buildDirectory.file("tmp/ios-simulator-booted-by-tests").map { it.asFile }
+val shutdownTestSimulator = tasks.register("shutdownTestSimulator") {
+    description = "Shuts down the simulator the iOS tests booted, if they booted it."
+    val marker = simulatorBootedByTests
+    val device = iosSimulatorDevice
+    doLast {
+        val file = marker.get()
+        if (file.exists()) {
+            ProcessBuilder("xcrun", "simctl", "shutdown", device.get()).inheritIO().start().waitFor()
+            file.delete()
+        }
+    }
+}
+tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+    standalone.set(false)
+    val marker = simulatorBootedByTests
+    val device = iosSimulatorDevice
+    doFirst {
+        val name = device.get()
+        val state = ProcessBuilder("xcrun", "simctl", "list", "devices", "booted").start().inputStream.bufferedReader().readText()
+        if (!Regex("^\\s*${Regex.escape(name)} \\(", RegexOption.MULTILINE).containsMatchIn(state)) {
+            val boot = ProcessBuilder("xcrun", "simctl", "bootstatus", name, "-b").redirectErrorStream(true).start()
+            val output = boot.inputStream.bufferedReader().readText()
+            if (boot.waitFor() != 0) throw GradleException("Cannot boot the simulator \"$name\":\n$output")
+            marker.get().apply { parentFile.mkdirs() }.writeText(name)
+        }
+    }
+    finalizedBy(shutdownTestSimulator)
 }
 
 // All app-authored text lives in composeResources/values/strings.xml. This check fails the build when
