@@ -324,6 +324,78 @@ class LineClassifierTest {
         assertNoise("ЖК до 3000 ₽")
     }
 
+    // --- line-break hyphens and the name box ----------------------------------------------------
+
+    @Test
+    fun lineBreakHyphenAfterALetterIsFlagged() {
+        val candidate = candidate("Развле-")
+        assertTrue(candidate.endsWithHyphen)
+        assertEquals("Развле", candidate.name)
+
+        val percentFirst = entry("5% Развле-")
+        assertTrue(percentFirst.endsWithHyphen)
+        assertEquals("Развле", percentFirst.name)
+
+        val percentAfter = entry("Развле- 5%")
+        assertTrue(percentAfter.endsWithHyphen)
+        assertEquals("Развле", percentAfter.name)
+
+        assertTrue(candidate("Развле\u2010").endsWithHyphen, "a Unicode hyphen")
+        assertTrue(entry("Развле- 5% до 3000 ₽").endsWithHyphen, "a limit after the percentage is not the name part")
+    }
+
+    @Test
+    fun hyphenAfterASpaceOrNoHyphenIsNotFlagged() {
+        val spaced = candidate("Кафе -")
+        assertFalse(spaced.endsWithHyphen)
+        assertEquals("Кафе", spaced.name)
+        assertFalse(candidate("Развле").endsWithHyphen)
+        val entry = entry("Развле 5%")
+        assertFalse(entry.endsWithHyphen)
+        assertEquals("Развле", entry.name)
+        assertFalse(entry("Развле- 5% Кино").endsWithHyphen, "the name part ends on the far side of the percentage")
+        assertFalse(entry("Такси 5% —").endsWithHyphen, "a dash after the percentage holds no letter")
+    }
+
+    @Test
+    fun lineBreakHyphenHelperLooksAtTheEndOfTheNamePart() {
+        assertTrue(endsWithLineBreakHyphen("Развле-  "))
+        assertTrue(endsWithLineBreakHyphen("Развле- только по карте"))
+        assertFalse(endsWithLineBreakHyphen("-"))
+        assertFalse(endsWithLineBreakHyphen("5-"))
+        assertFalse(endsWithLineBreakHyphen("Кафе —"))
+        assertFalse(endsWithLineBreakHyphen(""))
+    }
+
+    /** Asserts the horizontal extent of [text]'s name rect, and that it keeps the segment's vertical extent. */
+    private fun assertNameRect(text: String, left: Double, right: Double, message: String = text) {
+        val segment = segments(text).single()
+        val nameRect = assertIs<SegmentKind.Entry>(segment.kind, text).nameRect
+        assertEquals(left, nameRect.left, 1e-9, message)
+        assertEquals(right, nameRect.right, 1e-9, message)
+        assertEquals(segment.rect.top, nameRect.top, message)
+        assertEquals(segment.rect.bottom, nameRect.bottom, message)
+    }
+
+    @Test
+    fun entryNameRectIsTheSliceHoldingTheName() {
+        // The default line box spans 100..900 px horizontally: 800 px over the text's characters.
+        assertNameRect("5% Развле-", 100.0 + 800.0 * 3 / 10, 100.0 + 800.0 * 9 / 10)
+        assertNameRect("Развле- 5%", 100.0, 100.0 + 800.0 * 6 / 10)
+        assertNameRect("Такси 5% только по карте", 100.0, 100.0 + 800.0 * 5 / 24, "a condition is not the name part")
+        assertNameRect("Кафе 5% бар", 100.0, 900.0, "a name on both sides spans the segment")
+    }
+
+    @Test
+    fun splitSegmentNameRectLiesInsideItsSegment() {
+        for (segment in segments("5% Такси 3% Кафе и рестораны")) {
+            val entry = assertIs<SegmentKind.Entry>(segment.kind)
+            assertTrue(entry.nameRect.left > segment.rect.left && entry.nameRect.right <= segment.rect.right, segment.text)
+            assertEquals(segment.rect.top, entry.nameRect.top)
+            assertEquals(segment.rect.bottom, entry.nameRect.bottom)
+        }
+    }
+
     // --- standalone names and noise -----------------------------------------------------------
 
     @Test

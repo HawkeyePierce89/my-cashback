@@ -1,0 +1,193 @@
+package ws.karmanov.mycashback.core.parser
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * The segments of a page after [NameContinuation.merge].
+ *
+ * @property segments the merged segments: each chain replaced by one segment at the position of its top fragment.
+ * @property regionOf for each merged segment, its column region (a chain inherits the region its fragments share).
+ */
+internal data class Continuation(val segments: List<Segment>, val regionOf: List<Int>)
+
+/**
+ * Joins names wrapped onto two or three lines (the parser step between the column layout and pairing).
+ *
+ * A fragment is a [SegmentKind.NameCandidate] or a [SegmentKind.Entry]; bare percentages and noise never
+ * take part. An upper and a lower fragment link when all of these hold:
+ * - the lower one is below the upper one, with a vertical gap in `[0, MAX_CONTINUATION_GAP_SHARE × larger height]`;
+ * - the larger height is at most [MAX_CONTINUATION_HEIGHT_RATIO] times the smaller one;
+ * - their left edges or horizontal centres differ by at most [MAX_CONTINUATION_ALIGN_SHARE] × the larger
+ *   height; an Entry is measured by its box and also by its [SegmentKind.Entry.nameRect];
+ * - their brightness differs by at most [MAX_CONTINUATION_BRIGHTNESS_DIFF] when both have one;
+ * - both are in the same column region, which is not negative.
+ *
+ * Links are taken greedily by the smallest gap, then the smallest alignment offset, then segment order,
+ * as long as each fragment has at most one fragment above and one below, a chain has at most
+ * [MAX_CONTINUATION_LINES] lines and at most one percentage-bearing fragment.
+ *
+ * A chain becomes one segment: the extracted names top to bottom joined with one space, or with none
+ * after a fragment that ends with a line-break hyphen; the percentage and the upTo flag of its
+ * percentage-bearing fragment, if any; the union of the boxes; the minimum confidence and the mean of the
+ * brightness values present.
+ */
+internal object NameContinuation {
+
+    /** The taller fragment may be at most this many times the shorter one; protects against joining a heading with a name. */
+    const val MAX_CONTINUATION_HEIGHT_RATIO: Double = 1.25
+
+    /** The vertical gap may be at most this share of the larger height; protects against joining separate list rows. */
+    const val MAX_CONTINUATION_GAP_SHARE: Double = 0.5
+
+    /** Left edges or centres may differ by at most this share of the larger height; protects against joining neighbouring tiles. */
+    const val MAX_CONTINUATION_ALIGN_SHARE: Double = 0.5
+
+    /** Brightness may differ by at most this much; protects against joining a dimmed caption with a name. */
+    const val MAX_CONTINUATION_BRIGHTNESS_DIFF: Double = 0.10
+
+    /** A chain holds at most this many lines; protects against swallowing a whole column of names. */
+    const val MAX_CONTINUATION_LINES: Int = 3
+
+    /** Slack in every comparison, so that a value exactly on a boundary is not lost to floating-point rounding. */
+    private const val EPSILON: Double = 1e-6
+
+    private class Link(val upper: Int, val lower: Int, val gap: Double, val offset: Double)
+
+    /** Merges wrapped names in [segments], whose column regions are [regionOf]. */
+    fun merge(segments: List<Segment>, regionOf: List<Int>): Continuation {
+        val fragments = segments.indices.filter { isFragment(segments[it].kind) && regionOf[it] >= 0 }
+        val links = fragments.flatMap { upper ->
+            fragments.mapNotNull { lower ->
+                if (upper == lower || regionOf[upper] != regionOf[lower]) null else link(segments, upper, lower)
+            }
+        }.sortedWith(compareBy({ it.gap }, { it.offset }, { it.upper }, { it.lower }))
+
+        val next = IntArray(segments.size) { -1 }
+        val previous = IntArray(segments.size) { -1 }
+        for (link in links) {
+            if (next[link.upper] >= 0 || previous[link.lower] >= 0) continue
+            val chain = chainFrom(head(link.upper, previous), next) + chainFrom(link.lower, next)
+            if (chain.size > MAX_CONTINUATION_LINES) continue
+            if (chain.count { segments[it].kind is SegmentKind.Entry } > 1) continue
+            next[link.upper] = link.lower
+            previous[link.lower] = link.upper
+        }
+
+        val merged = mutableListOf<Segment>()
+        val mergedRegions = mutableListOf<Int>()
+        for (i in segments.indices) {
+            when {
+                previous[i] >= 0 -> continue
+                next[i] < 0 -> merged += segments[i]
+                else -> merged += join(chainFrom(i, next).map { segments[it] })
+            }
+            mergedRegions += regionOf[i]
+        }
+        return Continuation(merged, mergedRegions)
+    }
+
+    /** Whether [upper] and [lower] satisfy every pairwise continuation condition, as a [Link], or `null`. */
+    private fun link(segments: List<Segment>, upper: Int, lower: Int): Link? {
+        val a = segments[upper]
+        val b = segments[lower]
+        val larger = max(a.rect.height, b.rect.height)
+        if (larger > MAX_CONTINUATION_HEIGHT_RATIO * min(a.rect.height, b.rect.height) + EPSILON) return null
+        val gap = b.rect.top - a.rect.bottom
+        if (gap < -EPSILON || gap > MAX_CONTINUATION_GAP_SHARE * larger + EPSILON) return null
+        val offset = alignmentOffset(a, b)
+        if (offset > MAX_CONTINUATION_ALIGN_SHARE * larger + EPSILON) return null
+        val brightnessA = a.brightness
+        val brightnessB = b.brightness
+        if (brightnessA != null && brightnessB != null && abs(brightnessA - brightnessB) > MAX_CONTINUATION_BRIGHTNESS_DIFF + EPSILON) {
+            return null
+        }
+        return Link(upper, lower, max(0.0, gap), offset)
+    }
+
+    /** The smallest left-edge or centre difference between any measuring box of [a] and of [b]. */
+    private fun alignmentOffset(a: Segment, b: Segment): Double {
+        var best = Double.POSITIVE_INFINITY
+        for (x in measuringRects(a)) {
+            for (y in measuringRects(b)) {
+                best = minOf(best, abs(x.left - y.left), abs((x.left + x.right) - (y.left + y.right)) / 2)
+            }
+        }
+        return best
+    }
+
+    private fun measuringRects(segment: Segment): List<Rect> {
+        val kind = segment.kind
+        return if (kind is SegmentKind.Entry) listOf(segment.rect, kind.nameRect) else listOf(segment.rect)
+    }
+
+    private fun isFragment(kind: SegmentKind) = kind is SegmentKind.NameCandidate || kind is SegmentKind.Entry
+
+    private fun head(index: Int, previous: IntArray): Int {
+        var current = index
+        while (previous[current] >= 0) current = previous[current]
+        return current
+    }
+
+    private fun chainFrom(head: Int, next: IntArray): List<Int> {
+        val chain = mutableListOf(head)
+        while (next[chain.last()] >= 0) chain += next[chain.last()]
+        return chain
+    }
+
+    /** One segment for a chain of fragments, top to bottom. */
+    private fun join(chain: List<Segment>): Segment {
+        val name = StringBuilder()
+        var text = ""
+        var nameRect: Rect? = null
+        var percentKind: SegmentKind.Entry? = null
+        var hyphenAbove = false
+        for (segment in chain) {
+            val kind = segment.kind
+            val fragmentName: String
+            val fragmentNameRect: Rect
+            if (kind is SegmentKind.Entry) {
+                percentKind = kind
+                fragmentName = kind.name
+                fragmentNameRect = kind.nameRect
+            } else {
+                fragmentName = (kind as SegmentKind.NameCandidate).name
+                fragmentNameRect = segment.rect
+            }
+            if (name.isNotEmpty()) {
+                if (hyphenAbove) {
+                    // The hyphen-minus is already trimmed from the extracted name as a separator; the others are not.
+                    while (name.isNotEmpty() && name.last() in LINE_BREAK_HYPHENS) name.setLength(name.length - 1)
+                } else {
+                    name.append(' ')
+                }
+            }
+            name.append(fragmentName)
+            text = if (text.isEmpty()) segment.text else "$text ${segment.text}"
+            nameRect = nameRect?.let { union(it, fragmentNameRect) } ?: fragmentNameRect
+            hyphenAbove = endsWithHyphen(kind)
+        }
+        val joinedName = name.toString()
+        val key = categoryKey(joinedName)
+        val kind: SegmentKind = percentKind?.let {
+            SegmentKind.Entry(joinedName, key, it.percent, it.upTo, nameRect!!, hyphenAbove)
+        } ?: SegmentKind.NameCandidate(joinedName, key, hyphenAbove)
+        val brightness = chain.mapNotNull { it.brightness }
+        return Segment(
+            text = text,
+            rect = chain.map { it.rect }.reduce(::union),
+            confidence = chain.minOf { it.confidence },
+            brightness = if (brightness.isEmpty()) null else brightness.average(),
+            kind = kind,
+        )
+    }
+
+    private fun endsWithHyphen(kind: SegmentKind) = when (kind) {
+        is SegmentKind.Entry -> kind.endsWithHyphen
+        is SegmentKind.NameCandidate -> kind.endsWithHyphen
+        else -> false
+    }
+
+    private fun union(a: Rect, b: Rect) = Rect(min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom))
+}

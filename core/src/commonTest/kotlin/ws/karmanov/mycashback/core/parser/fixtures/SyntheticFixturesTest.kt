@@ -26,6 +26,15 @@ class SyntheticFixturesTest {
         "limits-in-name",
         "condition-in-name",
         "two-letter-names",
+        "wrap-stacked-tile",
+        "wrap-one-line-entry",
+        "wrap-percent-on-continuation",
+        "wrap-hyphen",
+        "wrap-hyphen-percent-after-name",
+        "wrap-three-lines",
+        "wrap-caption-not-merged",
+        "wrap-boundary-join",
+        "wrap-boundary-split",
     )
 
     @Test

@@ -1,0 +1,13 @@
+{
+  "engine": "synthetic",
+  "description": "Positive boundary: two 40 px name lines 20 px apart (exactly half the line height) above their percentage. They join.",
+  "image": {"width": 1000, "height": 2000},
+  "lines": [
+    {"text": "Связь, интернет", "box": {"left": 0.04, "top": 0.05, "right": 0.4, "bottom": 0.07}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "и телевидение", "box": {"left": 0.04, "top": 0.08, "right": 0.3, "bottom": 0.1}, "confidence": 0.99, "brightness": 0.8},
+    {"text": "5%", "box": {"left": 0.04, "top": 0.11, "right": 0.09, "bottom": 0.13}, "confidence": 0.99, "brightness": 0.8}
+  ],
+  "entries": [
+    {"name": "Связь, интернет и телевидение", "percent": "5", "upTo": false, "selected": true, "baseRate": false}
+  ]
+}

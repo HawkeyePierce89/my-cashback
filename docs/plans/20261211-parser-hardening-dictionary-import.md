@@ -211,9 +211,9 @@ All of this stage stays inside `:core`, which remains pure Kotlin. There are thr
 - Create: `core/fixtures/synthetic/wrap-stacked-tile.json`, `wrap-one-line-entry.json`, `wrap-percent-on-continuation.json`, `wrap-hyphen.json`, `wrap-hyphen-percent-after-name.json`, `wrap-three-lines.json`, `wrap-caption-not-merged.json`, `wrap-boundary-join.json`, `wrap-boundary-split.json`
 - Modify: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/parser/fixtures/SyntheticFixturesTest.kt`
 - Modify: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/parser/LineClassifierTest.kt` (the hyphen flag)
-- [ ] Add `nameRect` to `SegmentKind.Entry`: the proportional slice of the segment box covering the name part (the side of the percentage holding the name).
-- [ ] Add `endsWithHyphen` to `SegmentKind.Entry` and `SegmentKind.NameCandidate`, computed in `classify` from the name slice before separator trimming (a hyphen right after a letter at the end of the name part). Named constant for the accepted hyphen characters. Unit tests: "Развле-", "5% Развле-" and "Развле- 5%" set it; "Кафе -" (hyphen after a space), "Развле" and "Развле 5%" do not; the extracted names are unchanged from stage 1.
-- [ ] Implement `NameContinuation.merge(segments, regionOf)`. A fragment is a `NameCandidate` or an `Entry`. Two fragments join when all of these hold:
+- [x] Add `nameRect` to `SegmentKind.Entry`: the proportional slice of the segment box covering the name part (the side of the percentage holding the name).
+- [x] Add `endsWithHyphen` to `SegmentKind.Entry` and `SegmentKind.NameCandidate`, computed in `classify` from the name slice before separator trimming (a hyphen right after a letter at the end of the name part). Named constant for the accepted hyphen characters. Unit tests: "Развле-", "5% Развле-" and "Развле- 5%" set it; "Кафе -" (hyphen after a space), "Развле" and "Развле 5%" do not; the extracted names are unchanged from stage 1.
+- [x] Implement `NameContinuation.merge(segments, regionOf)`. A fragment is a `NameCandidate` or an `Entry`. Two fragments join when all of these hold:
   - the lower one is below the upper one;
   - height ratio ≤ `MAX_CONTINUATION_HEIGHT_RATIO = 1.25`;
   - the vertical gap is in `[0, MAX_CONTINUATION_GAP_SHARE × larger height]`, with the share = 0.5;
@@ -221,15 +221,15 @@ All of this stage stays inside `:core`, which remains pure Kotlin. There are thr
   - the brightness difference is ≤ `MAX_CONTINUATION_BRIGHTNESS_DIFF = 0.10` when both have brightness;
   - both are in the same region, which must be ≥ 0;
   - at most one percentage-bearing fragment per chain, and at most `MAX_CONTINUATION_LINES = 3` lines.
-- [ ] Merge as in Architecture decisions: join the extracted name fragments, apply the hyphen rule at each fragment boundary, carry percent and upTo from the percentage-bearing fragment, build the merged kind directly. Return the merged segment list and the merged `regionOf`, which `LinePairing.pair` then uses.
-- [ ] Unit tests on `pxPage` layouts:
+- [x] Merge as in Architecture decisions: join the extracted name fragments, apply the hyphen rule at each fragment boundary, carry percent and upTo from the percentage-bearing fragment, build the merged kind directly. Return the merged segment list and the merged `regionOf`, which `LinePairing.pair` then uses.
+- [x] Unit tests on `pxPage` layouts:
   - every condition at its exact boundary and just past it: ratio 1.25 vs 1.3; gap 0.5 h vs 0.55 h; overlap (negative gap); left offset 0.5 h vs 0.55 h; centred alignment; brightness 0.10 vs 0.15 (use values exact in binary or compare with an epsilon in the rule); one brightness null;
   - different regions;
   - two percentage-bearing lines;
   - a fourth line not chained;
   - a noise, limit or condition caption not merged;
   - hyphen joins: "Развле-" / "чения" / "5%" (stacked candidates), "5% Развле-" / "чения" and "Развле- 5%" / "чения" all give "Развлечения = 5"; "Кафе -" / "бар" joins with a space.
-- [ ] Synthetic fixtures with the ticket's required results:
+- [x] Synthetic fixtures with the ticket's required results:
   - stacked tile "Связь, интернет" / "и телевидение" / "5%" next to "Аптеки" / "3%" → "Связь, интернет и телевидение = 5", "Аптеки = 3";
   - "5% Связь, интернет" / "и телевидение" → "Связь, интернет и телевидение = 5";
   - "Связь, интернет" / "и ТВ 5%" → "Связь, интернет и ТВ = 5";
@@ -238,8 +238,8 @@ All of this stage stays inside `:core`, which remains pure Kotlin. There are thr
   - a three-line chain;
   - a caption under a name that is not merged;
   - one positive and one negative boundary fixture.
-- [ ] Confirm `rows-selectable` (caption "Только по кредитной карте") and all stage 1 fixtures keep their expected results.
-- [ ] Run `./gradlew :core:allTests :shared:allTests`. It must pass before task 5.
+- [x] Confirm `rows-selectable` (caption "Только по кредитной карте") and all stage 1 fixtures keep their expected results.
+- [x] Run `./gradlew :core:allTests :shared:allTests`. It must pass before task 5.
 
 ### Task 5: Multi-page parsing with selection across the import
 

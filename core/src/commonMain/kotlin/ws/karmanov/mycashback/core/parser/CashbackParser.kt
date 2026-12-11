@@ -10,12 +10,14 @@ import ws.karmanov.mycashback.core.category.CategoryDictionary
  * 2. find percentages, split lines with several of them, and classify each segment as a
  *    self-contained entry, a bare percentage, a name candidate or noise (see [LineClassifier]);
  * 3. derive column regions so that no pairing crosses a tile boundary (see [ColumnRegions]);
- * 4. pair name candidates with bare percentages inside each region (see [LinePairing]); unpaired
+ * 4. join names wrapped onto two or three lines inside one region into one name candidate or entry
+ *    (see [NameContinuation]); the merged segments keep the regions of step 3;
+ * 5. pair name candidates with bare percentages inside each region (see [LinePairing]); unpaired
  *    lines are dropped, which removes headings, buttons and captions;
- * 5. flag the base rate (see [isBaseRate]);
- * 6. sort into reading order (see [readingOrder]);
- * 7. mark selection from brightness: dimmed entries are kept but not selected (see [SelectionClassifier]);
- * 8. remove duplicates: identity is `(key, percent)`, and the first entry in reading order wins
+ * 6. flag the base rate (see [isBaseRate]);
+ * 7. sort into reading order (see [readingOrder]);
+ * 8. mark selection from brightness: dimmed entries are kept but not selected (see [SelectionClassifier]);
+ * 9. remove duplicates: identity is `(key, percent)`, and the first entry in reading order wins
  *    together with its flags and display name.
  *
  * Nothing throws: odd input yields an empty list or a partial result.
@@ -57,10 +59,12 @@ internal data class ParsedEntry(
     fun toEntry(selected: Boolean) = CashbackEntry(name, key, percent, upTo, selected, baseRate)
 }
 
-/** Pipeline steps 3–5 over classified [segments]: every entry, in no particular order, duplicates included. */
-internal fun parsedEntries(segments: List<Segment>, lineHeight: Double): List<ParsedEntry> {
-    val layout = ColumnRegions.layout(segments, lineHeight)
-    val pairing = LinePairing.pair(segments, layout.regionOf, lineHeight)
+/** Pipeline steps 3–6 over classified [classified] segments: every entry, in no particular order, duplicates included. */
+internal fun parsedEntries(classified: List<Segment>, lineHeight: Double): List<ParsedEntry> {
+    val layout = ColumnRegions.layout(classified, lineHeight)
+    val continuation = NameContinuation.merge(classified, layout.regionOf)
+    val segments = continuation.segments
+    val pairing = LinePairing.pair(segments, continuation.regionOf, lineHeight)
 
     val selfContained = segments.mapNotNull { segment ->
         val kind = segment.kind as? SegmentKind.Entry ?: return@mapNotNull null
@@ -121,7 +125,7 @@ private fun union(a: Rect, b: Rect) = Rect(
 )
 
 /**
- * Whether the category with comparison key [key] is the base rate (parser step 5): one of the alias
+ * Whether the category with comparison key [key] is the base rate (parser step 6): one of the alias
  * keys of [CategoryDictionary.BASE_RATE_ID]. "Все покупки", "ВСЕ поКупки" and "На всё" match;
  * "Все для дома" does not.
  */

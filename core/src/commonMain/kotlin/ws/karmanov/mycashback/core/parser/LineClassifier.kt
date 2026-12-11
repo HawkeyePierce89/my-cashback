@@ -73,8 +73,22 @@ internal data class Segment(
 )
 
 internal sealed interface SegmentKind {
-    /** A percentage with its own name on the same line ("5% Такси", "ЖД 3%"). */
-    data class Entry(val name: String, val key: String, val percent: Percent, val upTo: Boolean) : SegmentKind
+    /**
+     * A percentage with its own name on the same line ("5% Такси", "ЖД 3%").
+     *
+     * @property nameRect the horizontal slice of the segment box holding the name part: the side of the
+     *   percentage the name is on, or the whole span when the name is on both sides.
+     * @property endsWithHyphen whether the name part ends with a [LINE_BREAK_HYPHENS] character right
+     *   after a letter ("5% Развле-", "Развле- 5%"), so the name continues on the next line.
+     */
+    data class Entry(
+        val name: String,
+        val key: String,
+        val percent: Percent,
+        val upTo: Boolean,
+        val nameRect: Rect,
+        val endsWithHyphen: Boolean = false,
+    ) : SegmentKind
 
     /**
      * A percentage with no name next to it (or only [GENERIC_WORDS], a monetary limit or a condition);
@@ -82,8 +96,13 @@ internal sealed interface SegmentKind {
      */
     data class BarePercent(val percent: Percent, val upTo: Boolean) : SegmentKind
 
-    /** Text with no percentage that may be a category name; geometry pairs it with a [BarePercent]. */
-    data class NameCandidate(val name: String, val key: String) : SegmentKind
+    /**
+     * Text with no percentage that may be a category name; geometry pairs it with a [BarePercent].
+     *
+     * @property endsWithHyphen whether the text ends with a [LINE_BREAK_HYPHENS] character right after a
+     *   letter ("Развле-"), so the name continues on the next line.
+     */
+    data class NameCandidate(val name: String, val key: String, val endsWithHyphen: Boolean = false) : SegmentKind
 
     /**
      * Text that is never a category name: fewer than [MIN_CANDIDATE_LETTERS] letters (icon fragments,
@@ -163,6 +182,22 @@ internal val NOISE_PHRASES: List<String> = listOf(
  * colon, bullet, middle dot and whitespace. Other punctuation stays in the display name.
  */
 private fun Char.isNameSeparator(): Boolean = this in "-–—:•·" || isWhitespace()
+
+/**
+ * Line-break hyphens: hyphen-minus, hyphen and non-breaking hyphen. One of these right after a letter at the
+ * end of a name part means the word was broken across lines ("Развле-" / "чения"), so the next line joins
+ * the name without a space. A dash after a space ("Кафе -") is a separator, not a line break.
+ */
+internal const val LINE_BREAK_HYPHENS: String = "-\u2010\u2011"
+
+/**
+ * Whether [namePart] (a name slice before separator trimming) ends with a [LINE_BREAK_HYPHENS] character
+ * right after a letter, ignoring trailing whitespace and any monetary limit or condition after it.
+ */
+internal fun endsWithLineBreakHyphen(namePart: String): Boolean {
+    val text = removeCondition(removeMonetaryLimits(namePart)).trimEnd()
+    return text.length >= 2 && text.last() in LINE_BREAK_HYPHENS && text[text.length - 2].isLetter()
+}
 
 /** Punctuation also dropped at the edges of a name from which a limit or condition was removed. */
 private fun Char.isQualifierEdge(): Boolean = isNameSeparator() || this in ",;"
@@ -246,7 +281,7 @@ internal object LineClassifier {
     fun segmentsOf(line: PageLine): List<Segment> {
         val matches = PercentMatcher.findAll(line.text)
         if (matches.size <= 1) {
-            return listOf(Segment(line.text, line.rect, line.confidence, line.brightness, classify(line.text, matches.singleOrNull())))
+            return listOf(Segment(line.text, line.rect, line.confidence, line.brightness, classify(line.text, matches.singleOrNull(), line.rect)))
         }
         val namesPrecede = line.text.substring(0, matches.first().start).count { it.isLetter() } >= MIN_ENTRY_LETTERS
         return matches.mapIndexed { i, match ->
@@ -265,19 +300,28 @@ internal object LineClassifier {
             while (end > start && line.text[end - 1].isWhitespace()) end--
             val text = line.text.substring(start, end)
             val local = match.copy(start = match.start - start, end = match.end - start)
-            Segment(text, slice(line.rect, start, end, line.text.length), line.confidence, line.brightness, classify(text, local))
+            val rect = slice(line.rect, start, end, line.text.length)
+            Segment(text, rect, line.confidence, line.brightness, classify(text, local, rect))
         }
     }
 
-    /** Classifies one segment's [text], given the single percentage in it, if any. */
-    fun classify(text: String, match: PercentMatch?): SegmentKind {
+    /** Classifies one segment's [text] with box [rect], given the single percentage in it, if any. */
+    fun classify(text: String, match: PercentMatch?, rect: Rect): SegmentKind {
         if (match != null) {
             val before = text.substring(0, match.start).trimEnd { it.isNameSeparator() }
             val after = text.substring(match.end).trimStart { it.isNameSeparator() }
             val name = stripQualifiers(stripPercentages(normalizeWhitespace("$before $after")).trim { it.isNameSeparator() })
             val key = categoryKey(name)
             return if (name.count { it.isLetter() } >= MIN_ENTRY_LETTERS && !isGenericOnly(key)) {
-                SegmentKind.Entry(name, key, match.percent, match.upTo)
+                val nameBefore = hasNameLetters(before)
+                val nameAfter = hasNameLetters(after)
+                // The name part: the side(s) of the percentage whose text survives qualifier removal.
+                var start = if (nameBefore || !nameAfter) 0 else match.end
+                var end = if (nameAfter || !nameBefore) text.length else match.start
+                while (start < end && text[start].isNameSeparator()) start++
+                while (end > start && text[end - 1].isNameSeparator()) end--
+                val tail = if (nameAfter) text.substring(match.end) else text.substring(0, match.start)
+                SegmentKind.Entry(name, key, match.percent, match.upTo, slice(rect, start, end, text.length), endsWithLineBreakHyphen(tail))
             } else {
                 SegmentKind.BarePercent(match.percent, match.upTo)
             }
@@ -291,8 +335,11 @@ internal object LineClassifier {
             return SegmentKind.Noise
         }
         if (isBadge(key) || isNoisePhrase(key)) return SegmentKind.Noise
-        return SegmentKind.NameCandidate(name, key)
+        return SegmentKind.NameCandidate(name, key, endsWithLineBreakHyphen(text))
     }
+
+    /** Whether [side], one side of a percentage, keeps any letter once qualifiers and percentages are removed. */
+    private fun hasNameLetters(side: String): Boolean = stripQualifiers(stripPercentages(side)).any { it.isLetter() }
 
     private fun isNoisePhrase(key: String): Boolean = NOISE_PHRASES.any { key == it || key.startsWith("$it ") }
 
@@ -325,7 +372,8 @@ internal object LineClassifier {
         }
     }
 
-    private fun slice(rect: Rect, start: Int, end: Int, length: Int): Rect {
+    /** The horizontal slice of [rect] proportional to characters `[start, end)` of a text of [length] characters. */
+    fun slice(rect: Rect, start: Int, end: Int, length: Int): Rect {
         // Coerce, because left + width * k / length may overshoot the box edge by a rounding error.
         val left = (rect.left + rect.width * start / length).coerceIn(rect.left, rect.right)
         val right = (rect.left + rect.width * end / length).coerceIn(rect.left, rect.right)
