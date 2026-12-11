@@ -400,7 +400,7 @@ The editor and confirmation holders observe `session.currentMonth`.
 - Create: `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/overview/OverviewHolder.kt`
 - Create: `shared/src/commonTest/kotlin/ws/karmanov/mycashback/ui/overview/OverviewHolderTest.kt`
 
-- [ ] state:
+- [x] state:
   - the shown month;
   - whether the next month is available (from `monthsWithRulesFlow`);
   - the query;
@@ -409,9 +409,9 @@ The editor and confirmation holders observe `session.currentMonth`.
   - `isEmpty`, when there are no banks at all;
   - `noResults`, when there is a non-blank query and no groups;
   - a message
-- [ ] intents: `onQueryChange` (debounced 300 ms, then `overview(month, query)` with `flatMapLatest`), `clearQuery`, `selectMonth(current|next)`, `showMonth(month)` for the post-import request, and `onAddClicked`, which decides between the chooser and the manual editor depending on whether a source is present
-- [ ] fall back to the current month when the next month loses its rules while shown, or when the session's current month moves past the shown month
-- [ ] write tests:
+- [x] intents: `onQueryChange` (debounced 300 ms, then `overview(month, query)` with `flatMapLatest`), `clearQuery`, `selectMonth(current|next)`, `showMonth(month)` for the post-import request, and `onAddClicked`, which decides between the chooser and the manual editor depending on whether a source is present
+- [x] fall back to the current month when the next month loses its rules while shown, or when the session's current month moves past the shown month
+- [x] write tests:
   - month switching, and the switch is hidden when the next month has no rules;
   - fallback after deleting the next month's last rule, and after a month change;
   - search debounce with virtual time (intermediate queries do not reach the store), clear, and no results;
@@ -419,7 +419,7 @@ The editor and confirmation holders observe `session.currentMonth`.
   - the empty state;
   - the add decision with and without a source;
   - a flow failure becomes a message, not a crash
-- [ ] run `./gradlew allTests` - must pass before task 9
+- [x] run `./gradlew allTests` - must pass before task 9
 
 ### Task 9: Shared editor fields: bank, month, category picker and percent
 
