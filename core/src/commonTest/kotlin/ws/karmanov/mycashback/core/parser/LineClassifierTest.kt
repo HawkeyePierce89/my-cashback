@@ -1,0 +1,360 @@
+package ws.karmanov.mycashback.core.parser
+
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class LineClassifierTest {
+
+    private val imageWidth = 1000
+    private val imageHeight = 2000
+
+    private fun line(
+        text: String,
+        box: Box = Box(0.1, 0.1, 0.9, 0.12),
+        confidence: Double = 0.9,
+        brightness: Double? = 0.5,
+    ) = OcrLine(text, box, confidence, brightness)
+
+    private fun page(vararg lines: OcrLine) = OcrPage(imageWidth, imageHeight, lines.toList())
+
+    /** All segments of one line, noise included. */
+    private fun segments(text: String, box: Box = Box(0.1, 0.1, 0.9, 0.12)): List<Segment> {
+        val sanitized = sanitize(page(line(text, box)))
+        assertEquals(1, sanitized.size, "\"$text\" survives sanitisation")
+        return LineClassifier.segmentsOf(sanitized.single())
+    }
+
+    private fun kind(text: String): SegmentKind = segments(text).single().kind
+
+    private fun entry(text: String): SegmentKind.Entry = assertIs<SegmentKind.Entry>(kind(text), text)
+
+    private fun assertNoise(text: String) {
+        assertIs<SegmentKind.Noise>(kind(text), "\"$text\" is noise")
+    }
+
+    // --- percentages and display names -------------------------------------------------------
+
+    @Test
+    fun selfContainedLineYieldsEntryWithPercentAndUpTo() {
+        val plain = entry("5% Такси")
+        assertEquals("Такси", plain.name)
+        assertEquals("5", plain.percent.value)
+        assertFalse(plain.upTo)
+
+        val upTo = entry("до 7 % Аптеки")
+        assertEquals("Аптеки", upTo.name)
+        assertEquals("7", upTo.percent.value)
+        assertTrue(upTo.upTo)
+
+        val fractional = entry("Кафе и рестораны 1,5%")
+        assertEquals("Кафе и рестораны", fractional.name)
+        assertEquals("1.5", fractional.percent.value)
+    }
+
+    @Test
+    fun barePercentageHasNoName() {
+        val bare = assertIs<SegmentKind.BarePercent>(kind("5%"))
+        assertEquals("5", bare.percent.value)
+        assertFalse(bare.upTo)
+        val upTo = assertIs<SegmentKind.BarePercent>(kind("до 10 %"))
+        assertTrue(upTo.upTo)
+        // A single stray letter (an icon fragment) does not make a name.
+        assertIs<SegmentKind.BarePercent>(kind("> 3%"))
+        assertIs<SegmentKind.BarePercent>(kind("Ж 3%"))
+    }
+
+    @Test
+    fun displayNameKeepsInnerPunctuation() {
+        assertEquals("Связь, Интернет и ТВ", entry("Связь, Интернет и ТВ 5%").name)
+    }
+
+    @Test
+    fun displayNameDropsSeparatorsAdjacentToThePercentage() {
+        assertEquals("Такси", entry("Такси — 5%").name)
+        assertEquals("Аптеки", entry("5% – Аптеки").name)
+        assertEquals("Кафе", entry("Кафе: 5%").name)
+        assertEquals("Отели", entry("5% • Отели").name)
+        assertEquals("Отели", entry("5% · Отели").name)
+        assertEquals("Такси", entry("Такси - 5%").name)
+    }
+
+    @Test
+    fun displayNameIsTrimmedAndWhitespaceCollapsed() {
+        assertEquals("Кафе и рестораны", entry("   5%    Кафе   и\t рестораны  ").name)
+        assertEquals("Кафе рестораны", entry("Кафе 5% рестораны").name)
+    }
+
+    @Test
+    fun entryKeyIsTheCategoryKeyOfTheName() {
+        val entry = entry("5% КАфе и РеСТОраНы=")
+        assertEquals("КАфе и РеСТОраНы=", entry.name)
+        assertEquals("кафе и рестораны", entry.key)
+    }
+
+    @Test
+    fun shortNamesInSelfContainedLinesAreEntries() {
+        val tv = entry("5% ТВ")
+        assertEquals("ТВ", tv.name)
+        assertEquals("5", tv.percent.value)
+        val rail = entry("ЖД 3%")
+        assertEquals("ЖД", rail.name)
+        assertEquals("3", rail.percent.value)
+    }
+
+    // --- multiple percentages in one line -----------------------------------------------------
+
+    @Test
+    fun namesFollowingPercentagesSplitIntoOneSegmentPerPercentage() {
+        val parts = segments("5% Такси 5% Кафе и рестораны")
+        val entries = parts.map { assertIs<SegmentKind.Entry>(it.kind) }
+        assertEquals(listOf("Такси", "Кафе и рестораны"), entries.map { it.name })
+        assertEquals(listOf("5", "5"), entries.map { it.percent.value })
+    }
+
+    @Test
+    fun namesPrecedingPercentagesSplitIntoOneSegmentPerPercentage() {
+        val parts = segments("Такси 5% Кафе и рестораны 3%")
+        val entries = parts.map { assertIs<SegmentKind.Entry>(it.kind) }
+        assertEquals(listOf("Такси", "Кафе и рестораны"), entries.map { it.name })
+        assertEquals(listOf("5", "3"), entries.map { it.percent.value })
+    }
+
+    @Test
+    fun splitNamesNeverContainAPercentage() {
+        val texts = listOf(
+            "5% Такси 5% Кафе и рестораны",
+            "Такси 5% Кафе и рестораны 3%",
+            "до 5% Такси до 3,5 % Аптеки 1% Отели",
+            "Такси 5 % Аптеки до 2%",
+            "Аб 5 5%% Вг",
+        )
+        val digitThenPercent = Regex("[0-9]\\s*%")
+        for (text in texts) {
+            for (segment in segments(text)) {
+                val name = (segment.kind as? SegmentKind.Entry)?.name ?: continue
+                assertFalse(digitThenPercent.containsMatchIn(name), "\"$name\" from \"$text\"")
+            }
+        }
+    }
+
+    @Test
+    fun splitSegmentBoxesAreOrderedSlicesOfTheLineBox() {
+        val box = Box(0.1, 0.2, 0.9, 0.22)
+        val parts = segments("5% Такси 5% Кафе и рестораны", box)
+        assertEquals(2, parts.size)
+        val lineLeft = box.left * imageWidth
+        val lineRight = box.right * imageWidth
+        for (part in parts) {
+            assertTrue(part.rect.left >= lineLeft - 1e-9 && part.rect.right <= lineRight + 1e-9, "${part.rect}")
+            assertTrue(part.rect.left < part.rect.right)
+            assertEquals(box.top * imageHeight, part.rect.top, 1e-9)
+            assertEquals(box.bottom * imageHeight, part.rect.bottom, 1e-9)
+        }
+        assertTrue(parts[0].rect.right <= parts[1].rect.left + 1e-9, "first slice ends before the second starts")
+    }
+
+    @Test
+    fun splitSegmentsInheritBrightnessAndConfidence() {
+        val sanitized = sanitize(page(line("5% Такси 3% Отели", confidence = 0.7, brightness = 0.33))).single()
+        val parts = LineClassifier.segmentsOf(sanitized)
+        assertEquals(2, parts.size)
+        assertTrue(parts.all { it.confidence == 0.7 && it.brightness == 0.33 })
+    }
+
+    // --- standalone names and noise -----------------------------------------------------------
+
+    @Test
+    fun standaloneShortNameIsNoise() {
+        assertNoise("ТВ")
+    }
+
+    @Test
+    fun fragmentsOfOneOrTwoCharactersAreNoise() {
+        for (text in listOf("a", "Ж", "ok", "ЖД", ">", "•", "12", "@@")) assertNoise(text)
+    }
+
+    @Test
+    fun badgesAndLogosAreNoise() {
+        for (text in listOf("premim", "premium", "PREMIUM", "prernium", "Premium", "tutu", "TUTU")) assertNoise(text)
+    }
+
+    @Test
+    fun headingsButtonsAndCaptionsAreNoise() {
+        for (text in listOf(
+            "Ваши категории в декабре",
+            "Ваши категории",
+            "Условия начисления",
+            "Только по кредитной карте",
+            "Только по кредитной карте=",
+            "Подробнее",
+            "Кроме покупок за рубежом",
+        )) assertNoise(text)
+    }
+
+    @Test
+    fun categoryNamesAreNotNoise() {
+        for (text in listOf("Такси", "Отели", "Кафе и рестораны", "Все покупки", "Связь, Интернет и ТВ", "Lamoda")) {
+            val candidate = assertIs<SegmentKind.NameCandidate>(kind(text), text)
+            assertEquals(text, candidate.name)
+            assertEquals(categoryKey(text), candidate.key)
+        }
+    }
+
+    @Test
+    fun nameCandidateDropsEdgeSeparators() {
+        assertEquals("Такси", assertIs<SegmentKind.NameCandidate>(kind("— Такси :")).name)
+    }
+
+    @Test
+    fun classifyDropsNoiseAndKeepsOtherSegments() {
+        val result = LineClassifier.classify(
+            page(
+                line("Ваши категории в декабре"),
+                line("Такси"),
+                line("5%"),
+                line("premium"),
+                line("3% Отели"),
+                line("ТВ"),
+            ),
+        )
+        assertEquals(
+            listOf(SegmentKind.NameCandidate::class, SegmentKind.BarePercent::class, SegmentKind.Entry::class),
+            result.map { it.kind::class },
+        )
+    }
+
+    // --- sanitisation -------------------------------------------------------------------------
+
+    @Test
+    fun sanitiseConvertsToPixelSpaceAndNormalisesText() {
+        val result = sanitize(page(line("  5%   Такси ", Box(0.1, 0.25, 0.5, 0.3)))).single()
+        assertEquals("5% Такси", result.text)
+        assertEquals(Rect(100.0, 500.0, 500.0, 600.0), result.rect)
+    }
+
+    @Test
+    fun sanitiseDropsBlankTextAndNonFiniteValues() {
+        val nan = Double.NaN
+        val inf = Double.POSITIVE_INFINITY
+        val result = sanitize(
+            page(
+                line(""),
+                line("   \t "),
+                line("Такси", Box(nan, 0.1, 0.5, 0.2)),
+                line("Такси", Box(0.1, 0.1, inf, 0.2)),
+                line("Такси", Box(0.1, Double.NEGATIVE_INFINITY, 0.5, 0.2)),
+                line("Такси", confidence = nan),
+                line("Такси", confidence = inf),
+                line("Отели"),
+            ),
+        )
+        assertEquals(listOf("Отели"), result.map { it.text })
+    }
+
+    @Test
+    fun sanitiseDropsNegativeAndDegenerateBoxes() {
+        val result = sanitize(
+            page(
+                line("inverted x", Box(0.5, 0.1, 0.4, 0.2)),
+                line("inverted y", Box(0.1, 0.3, 0.5, 0.2)),
+                line("zero width", Box(0.3, 0.1, 0.3, 0.2)),
+                line("zero height", Box(0.1, 0.2, 0.5, 0.2)),
+                line("fully outside", Box(1.2, 0.1, 1.5, 0.2)),
+                line("kept"),
+            ),
+        )
+        assertEquals(listOf("kept"), result.map { it.text })
+    }
+
+    @Test
+    fun sanitiseClampsOutOfRangeValues() {
+        val result = sanitize(page(line("Такси", Box(-0.1, -0.5, 1.3, 0.2), confidence = 1.7, brightness = -0.2))).single()
+        assertEquals(Rect(0.0, 0.0, imageWidth.toDouble(), 0.2 * imageHeight), result.rect)
+        assertEquals(1.0, result.confidence)
+        assertEquals(0.0, result.brightness)
+
+        val bright = sanitize(page(line("Такси", confidence = -3.0, brightness = 4.0))).single()
+        assertEquals(0.0, bright.confidence)
+        assertEquals(1.0, bright.brightness)
+    }
+
+    @Test
+    fun sanitiseTreatsNonFiniteBrightnessAsAbsent() {
+        val result = sanitize(page(line("Такси", brightness = Double.NaN), line("Отели", brightness = null)))
+        assertEquals(listOf("Такси", "Отели"), result.map { it.text })
+        assertTrue(result.all { it.brightness == null })
+    }
+
+    @Test
+    fun zeroOrNegativeImageSizeYieldsNothing() {
+        val lines = listOf(line("5% Такси"))
+        assertEquals(emptyList(), LineClassifier.classify(OcrPage(0, 100, lines)))
+        assertEquals(emptyList(), LineClassifier.classify(OcrPage(100, 0, lines)))
+        assertEquals(emptyList(), LineClassifier.classify(OcrPage(-5, -5, lines)))
+        assertEquals(emptyList(), LineClassifier.classify(OcrPage(100, 100, emptyList())))
+    }
+
+    @Test
+    fun randomAndDegenerateInputNeverThrows() {
+        val random = Random(20261211)
+        val alphabet = "0123456789%%%.,  -–—:•·=ДдОоТакксиВсёеЁPREMIUMpremiumtutu \t\n"
+        val specials = doubleArrayOf(
+            Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, -1.0, 0.0, 0.5, 1.0, 2.0,
+            Double.MAX_VALUE, -Double.MAX_VALUE, Double.MIN_VALUE,
+        )
+
+        fun number(): Double = if (random.nextInt(4) == 0) specials[random.nextInt(specials.size)] else random.nextDouble(-0.2, 1.2)
+
+        fun text(): String = buildString {
+            repeat(random.nextInt(0, 40)) { append(alphabet[random.nextInt(alphabet.length)]) }
+        }
+
+        repeat(500) {
+            val lines = List(random.nextInt(0, 20)) {
+                OcrLine(
+                    text = text(),
+                    box = Box(number(), number(), number(), number()),
+                    confidence = number(),
+                    brightness = if (random.nextBoolean()) null else number(),
+                )
+            }
+            val width = listOf(0, -1, 1, 1179, Int.MAX_VALUE)[random.nextInt(5)]
+            val height = listOf(0, -1, 1, 2556, Int.MAX_VALUE)[random.nextInt(5)]
+            val segments = LineClassifier.classify(OcrPage(width, height, lines))
+            for (segment in segments) {
+                val rect = segment.rect
+                assertTrue(rect.left.isFinite() && rect.top.isFinite() && rect.right.isFinite() && rect.bottom.isFinite())
+                assertTrue(rect.left < rect.right && rect.top < rect.bottom, "$rect")
+                assertTrue(rect.left >= 0.0 && rect.right <= width.toDouble() && rect.top >= 0.0 && rect.bottom <= height.toDouble())
+                assertTrue(segment.confidence in 0.0..1.0)
+                segment.brightness?.let { assertTrue(it in 0.0..1.0) }
+                assertFalse(segment.kind is SegmentKind.Noise)
+                val name = when (val kind = segment.kind) {
+                    is SegmentKind.Entry -> kind.name
+                    is SegmentKind.NameCandidate -> kind.name
+                    else -> null
+                }
+                if (name != null) {
+                    assertTrue(PercentMatcher.findAll(name).isEmpty(), "\"$name\" holds no percentage")
+                    assertTrue(name.isNotBlank())
+                }
+            }
+            for (line in lines) {
+                PercentMatcher.findAll(line.text)
+                categoryKey(line.text)
+            }
+        }
+    }
+
+    @Test
+    fun levenshteinDistance() {
+        assertEquals(0, editDistance("premium", "premium"))
+        assertEquals(1, editDistance("premim", "premium"))
+        assertEquals(2, editDistance("prernium", "premium"))
+        assertEquals(7, editDistance("", "premium"))
+    }
+}

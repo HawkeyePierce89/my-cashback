@@ -251,7 +251,7 @@ The core is tested on the JVM and on an iOS simulator target against six real OC
 - Create: `docs/parser-input.md`
 - Create: tests `PercentMatcherTest.kt`, `CategoryKeyTest.kt`, `LineClassifierTest.kt`
 
-- [ ] write the tests first:
+- [x] write the tests first:
   - percentage formats:
     - "5%", "5 %", "1,5%", "1.5%", "до 7%", "до 7 %", "ДО 7%"
     - percentage at the start, end and middle of a line
@@ -292,10 +292,10 @@ The core is tested on the JVM and on an iOS simulator target against six real OC
     - "Условия начисления"
     - "Только по кредитной карте"
     - category names such as "Такси" and "Отели" are not noise
-- [ ] implement the model, `PercentMatcher`, `Percent`, `categoryKey()` and `LineClassifier` as designed
-- [ ] input sanitisation for NaN, infinity, negative or degenerate boxes, out-of-range values, blank text and a zero image size; add a test that random and degenerate input never throws
-- [ ] write `docs/parser-input.md`: coordinate convention, Vision and PaddleOCR conversion formulas, brightness algorithm, fixture JSON format including the four-decimal rounding
-- [ ] run `./gradlew :core:allTests`; it must pass
+- [x] implement the model, `PercentMatcher`, `Percent`, `categoryKey()` and `LineClassifier` as designed
+- [x] input sanitisation for NaN, infinity, negative or degenerate boxes, out-of-range values, blank text and a zero image size; add a test that random and degenerate input never throws
+- [x] write `docs/parser-input.md`: coordinate convention, Vision and PaddleOCR conversion formulas, brightness algorithm, fixture JSON format including the four-decimal rounding
+- [x] run `./gradlew :core:allTests`; it must pass
 
 ### Task 6: Fixture tool, real screenshots and generated fixtures
 
