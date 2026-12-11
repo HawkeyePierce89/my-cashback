@@ -1,0 +1,8 @@
+{
+  "entries": [
+    {"categoryId": "taxi", "key": null, "percent": "5", "upTo": false, "selected": true, "baseRate": false, "match": "EXACT"},
+    {"categoryId": "restaurants", "key": null, "percent": "5", "upTo": false, "selected": true, "baseRate": false, "match": "EXACT"},
+    {"categoryId": "medicine", "key": null, "percent": "5", "upTo": false, "selected": true, "baseRate": false, "match": "EXACT"},
+    {"categoryId": "clothes", "key": null, "percent": "5", "upTo": false, "selected": true, "baseRate": false, "match": "EXACT"}
+  ]
+}

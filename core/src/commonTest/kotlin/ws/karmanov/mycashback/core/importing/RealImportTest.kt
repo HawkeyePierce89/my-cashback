@@ -1,10 +1,9 @@
 package ws.karmanov.mycashback.core.importing
 
-import ws.karmanov.mycashback.core.category.CategoryDictionary
-import ws.karmanov.mycashback.core.category.MatchKind
 import ws.karmanov.mycashback.core.category.MatchKind.EXACT
 import ws.karmanov.mycashback.core.category.MatchKind.UNKNOWN
 import ws.karmanov.mycashback.core.parser.fixtures.Fixtures
+import ws.karmanov.mycashback.core.parser.fixtures.RealImportEntry
 import ws.karmanov.mycashback.core.parser.fixtures.toOcrPage
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,60 +11,40 @@ import kotlin.test.assertTrue
 
 /**
  * The six real fixtures (three screenshots × Apple Vision and PaddleOCR) through the whole import
- * pipeline: the canonical category, rate, selection, base-rate flag and match kind of every entry,
- * and the display name shown on the confirmation screen. Both engines must give the same result,
+ * pipeline: every entry compared with the expected rows of `real/<shot>.import.json` (the canonical
+ * category, or the key of an unknown one, the rate, selection, base-rate flag and match kind), and
+ * the display name shown on the confirmation screen. Both engines must give the same result,
  * although PaddleOCR reads Cyrillic with case noise.
  */
 class RealImportTest {
 
-    private data class Row(
-        val categoryId: String?,
-        val percent: String,
-        val selected: Boolean = true,
-        val baseRate: Boolean = false,
-        val match: MatchKind = EXACT,
+    /** An entry in the shape of `real/<shot>.import.json`: the key only for an unknown category. */
+    private fun ImportedEntry.row() = RealImportEntry(
+        categoryId = categoryId,
+        key = if (categoryId == null) key else null,
+        percent = percent.value,
+        upTo = upTo,
+        selected = selected,
+        baseRate = baseRate,
+        match = match.name,
     )
-
-    private fun ImportedEntry.row() = Row(categoryId, percent.value, selected, baseRate, match)
 
     private fun import(vararg shots: String, engine: String): List<ImportedEntry> =
         CashbackImport.entries(shots.map { Fixtures.realInput(it, engine).toOcrPage() })
 
-    private val rowsDark = listOf(
-        Row("telecom", "5"),
-        Row("pharmacies", "3"),
-        Row("restaurants", "4"),
-        Row("medicine", "2"),
-        Row("clothes", "3"),
-    )
+    private val rowsDark = Fixtures.realImport("rows-dark").entries
     private val rowsDarkNames = listOf("Связь, интернет и ТВ", "Аптеки", "Кафе и рестораны", "Медицина", "Одежда и обувь")
 
-    private val tiles = listOf(
-        Row("taxi", "5"),
-        Row("restaurants", "5"),
-        Row("medicine", "5"),
-        Row("clothes", "5"),
-    )
+    private val tiles = Fixtures.realImport("tiles-2col").entries
     private val tilesNames = listOf("Такси", "Кафе и рестораны", "Медицина", "Одежда и обувь")
 
-    private val rowsSelectable = listOf(
-        Row(CategoryDictionary.BASE_RATE_ID, "1", baseRate = true),
-        Row(CategoryDictionary.BASE_RATE_ID, "2", selected = false, baseRate = true),
-        Row("air_tickets", "5"),
-        Row("art", "25", selected = false),
-        Row("medicine", "5"),
-        Row("clothes", "5"),
-        Row("hotels", "5"),
-        Row(null, "20", selected = false, match = UNKNOWN),
-        Row("photo_video", "5", selected = false),
-        Row("jewelry", "5", selected = false),
-    )
+    private val rowsSelectable = Fixtures.realImport("rows-selectable").entries
     private val rowsSelectableNames = listOf(
         "Всё остальное", "Всё остальное", "Авиабилеты", "Искусство", "Медицина",
         "Одежда и обувь", "Отели", "Туту Отели", "Фото и видео", "Ювелирные изделия",
     )
 
-    private fun assertShot(shot: String, rows: List<Row>, names: List<String>) {
+    private fun assertShot(shot: String, rows: List<RealImportEntry>, names: List<String>) {
         for (engine in Fixtures.ENGINES) {
             val entries = import(shot, engine = engine)
             assertEquals(rows, entries.map { it.row() }, "$shot.$engine")

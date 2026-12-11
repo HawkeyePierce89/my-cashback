@@ -7,12 +7,14 @@ plugins {
     alias(libs.plugins.kotlinSerialization)
 }
 
-// Embeds the real OCR fixtures (core/fixtures/real) into commonTest for the end-to-end import tests.
-// The paths stay relative to core/fixtures, e.g. "real/rows-dark.vision.json".
+// Embeds the real OCR fixtures (core/fixtures/real) into commonTest for the end-to-end import tests:
+// the engine inputs and the expected import entries as text, and the screenshots as bytes for the
+// device OCR tests. The paths stay relative to core/fixtures, e.g. "real/rows-dark.vision.json".
 val generateTestFixtures = tasks.register<GenerateTestFixtures>("generateTestFixtures") {
     val root = layout.settingsDirectory.dir("core/fixtures")
     fixturesRoot.set(root)
-    fixtures.from(fileTree(root) { include("real/*.json") })
+    fixtures.from(fileTree(root) { include("real/*.vision.json", "real/*.paddle.json", "real/*.import.json") })
+    binaryFixtures.from(fileTree(root) { include("real/*.jpg") })
     fixturesRootLabel.set("core/fixtures")
     packageName.set("ws.karmanov.mycashback.ui.testing")
     outputDir.set(layout.buildDirectory.dir("generated/testFixtures/commonTest/kotlin"))

@@ -206,11 +206,12 @@ Decisions made in this plan:
 - Create: `core/fixtures/real/{rows-dark,rows-selectable,tiles-2col}.import.json`
 - Modify: `core/src/commonTest/.../importing/RealImportTest.kt`, `core/src/commonTest/.../parser/fixtures/{FixtureFormatTest,FixtureModel}.kt`, `shared/build.gradle.kts` (embed pattern), `buildSrc/src/main/kotlin/GenerateTestFixtures.kt`, `docs/parser-input.md`
 
-- [ ] Move the expected `CashbackImport.entries` rows of the three real screenshots from `RealImportTest` into `<shot>.import.json`. Each entry has: `categoryId` (null for unknown), `key` (for unknown entries, e.g. "туту отели"), `percent`, `upTo`, `selected`, `baseRate`, `match`, in the expected order. No expectation changes.
-- [ ] `RealImportTest` reads these files, still checks both engines and keeps its other assertions. `FixtureFormatTest` accepts and validates the new suffix.
-- [ ] Extend `GenerateTestFixtures` with an optional `binaryFixtures` collection, embedded base64-chunked as `EmbeddedFixtures.binaries: Map<String, ByteArray>`. `:shared` embeds `real/*.jpg` and `real/*.import.json` for the iOS device tests.
-- [ ] Add a small common test helper in `:shared` commonTest that compares a full `List<ImportedEntry>` with an `.import.json` the way `RealImportTest` does: known categories by id, unknown ones by `categoryKey`, no missing and no extra entries, in order. A unit test checks it against the paddle and vision fixture pages.
-- [ ] Run the gates. They must pass before Task 7.
+- [x] Move the expected `CashbackImport.entries` rows of the three real screenshots from `RealImportTest` into `<shot>.import.json`. Each entry has: `categoryId` (null for unknown), `key` (for unknown entries, e.g. "туту отели"), `percent`, `upTo`, `selected`, `baseRate`, `match`, in the expected order. No expectation changes.
+- [x] `RealImportTest` reads these files, still checks both engines and keeps its other assertions. `FixtureFormatTest` accepts and validates the new suffix.
+- [x] Extend `GenerateTestFixtures` with an optional `binaryFixtures` collection, embedded base64-chunked as `EmbeddedFixtures.binaries: Map<String, ByteArray>`. `:shared` embeds `real/*.jpg` and `real/*.import.json` for the iOS device tests.
+  - Done as: the screenshots go into `binaries`; the `.import.json` files are text and go into `files` with the engine inputs (`real/*.{vision,paddle,import}.json`). `:shared` no longer embeds the `.expected.json` and `.pixels.json` files it never read (about 1.1 MB).
+- [x] Add a small common test helper in `:shared` commonTest that compares a full `List<ImportedEntry>` with an `.import.json` the way `RealImportTest` does: known categories by id, unknown ones by `categoryKey`, no missing and no extra entries, in order. A unit test checks it against the paddle and vision fixture pages.
+- [x] Run the gates. They must pass before Task 7.
 
 ### Task 7: Screenshot source contract and the import session (common)
 

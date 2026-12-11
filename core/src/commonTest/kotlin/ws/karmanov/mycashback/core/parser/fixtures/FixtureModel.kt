@@ -92,6 +92,26 @@ data class PixelSample(
 @Serializable
 data class PixelFixture(val samples: List<PixelSample>)
 
+/**
+ * One expected entry of `real/<shot>.import.json`: what `CashbackImport.entries` returns for the
+ * real shot. A known category is identified by [categoryId] (and [key] is null); an unknown one by
+ * its comparison [key] (and [categoryId] is null). [match] is a `MatchKind` name.
+ */
+@Serializable
+data class RealImportEntry(
+    val categoryId: String?,
+    val key: String?,
+    val percent: String,
+    val upTo: Boolean,
+    val selected: Boolean,
+    val baseRate: Boolean,
+    val match: String,
+)
+
+/** `real/<shot>.import.json`: the expected import entries of a real shot, in order, for every engine. */
+@Serializable
+data class RealImportFixture(val entries: List<RealImportEntry>)
+
 /** Hand-written expected entries for a real shot, `real/<shot>.expected.json`. */
 @Serializable
 data class FixtureExpected(val entries: List<ExpectedEntry>)
@@ -131,6 +151,9 @@ object Fixtures {
 
     fun realExpected(shot: String): FixtureExpected =
         json.decodeFromString(text("real/$shot.expected.json"))
+
+    fun realImport(shot: String): RealImportFixture =
+        json.decodeFromString(text("real/$shot.import.json"))
 
     fun realPixels(shot: String): PixelFixture =
         json.decodeFromString(text("real/$shot.pixels.json"))

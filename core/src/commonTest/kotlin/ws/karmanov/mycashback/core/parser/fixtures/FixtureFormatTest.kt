@@ -5,6 +5,10 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import ws.karmanov.mycashback.core.category.CategoryDictionary
+import ws.karmanov.mycashback.core.category.MatchKind
+import ws.karmanov.mycashback.core.parser.Percent
+import ws.karmanov.mycashback.core.parser.categoryKey
 import kotlin.io.encoding.Base64
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -16,7 +20,8 @@ import kotlin.test.fail
 
 class FixtureFormatTest {
     private val inputPaths = Fixtures.files.keys.filter {
-        !it.endsWith(".expected.json") && !it.endsWith(PIXELS_SUFFIX) && !it.startsWith("imports/")
+        !it.endsWith(".expected.json") && !it.endsWith(PIXELS_SUFFIX) && !it.endsWith(IMPORT_SUFFIX) &&
+            !it.startsWith("imports/")
     }
     private val importPaths = Fixtures.files.keys.filter { it.startsWith("imports/") }
     private val realPaths = Fixtures.files.keys.filter { it.startsWith("real/") }
@@ -29,6 +34,8 @@ class FixtureFormatTest {
                 when {
                     path.endsWith(".expected.json") ->
                         assertTrue(Fixtures.json.decodeFromString<FixtureExpected>(text).entries.isNotEmpty(), "$path has no entries")
+                    path.endsWith(IMPORT_SUFFIX) ->
+                        assertTrue(Fixtures.json.decodeFromString<RealImportFixture>(text).entries.isNotEmpty(), "$path has no entries")
                     path.endsWith(PIXELS_SUFFIX) ->
                         assertTrue(Fixtures.json.decodeFromString<PixelFixture>(text).samples.isNotEmpty(), "$path has no samples")
                     path.startsWith("imports/") -> {
@@ -71,6 +78,23 @@ class FixtureFormatTest {
             fixture.entries.forEach { entry ->
                 assertTrue(entry.match in kinds, "imports/$case.json: unknown match kind ${entry.match}")
                 assertEquals(entry.match == "UNKNOWN", entry.categoryId == null, "imports/$case.json: categoryId of ${entry.recognizedName}")
+            }
+        }
+    }
+
+    @Test
+    fun realImportEntriesAreConsistent() {
+        val kinds = MatchKind.entries.map { it.name }.toSet()
+        for (shot in Fixtures.REAL_SHOTS) {
+            Fixtures.realImport(shot).entries.forEachIndexed { index, entry ->
+                val at = "$shot$IMPORT_SUFFIX entry $index"
+                assertTrue(entry.match in kinds, "$at: unknown match kind ${entry.match}")
+                assertEquals(entry.match == MatchKind.UNKNOWN.name, entry.categoryId == null, "$at: categoryId of a ${entry.match} entry")
+                entry.categoryId?.let { assertNotNull(CategoryDictionary.byId(it), "$at: no category $it in the dictionary") }
+                assertEquals(entry.categoryId == null, entry.key != null, "$at: key is given exactly for an unknown category")
+                entry.key?.let { assertEquals(categoryKey(it), it, "$at: key '$it' is not a comparison key") }
+                assertEquals(entry.categoryId == CategoryDictionary.BASE_RATE_ID, entry.baseRate, "$at: baseRate")
+                assertEquals(entry.percent, Percent.parse(entry.percent)?.value, "$at: percent ${entry.percent} is not canonical")
             }
         }
     }
@@ -125,7 +149,7 @@ class FixtureFormatTest {
     }
 
     @Test
-    fun eachRealShotHasBothEnginesAndAnExpectedFile() {
+    fun eachRealShotHasBothEnginesAnExpectedAndAnImportFile() {
         val shots = realPaths.map { it.removePrefix("real/").substringBefore('.') }.toSet()
         assertEquals(Fixtures.REAL_SHOTS.toSet(), shots)
         for (shot in Fixtures.REAL_SHOTS) {
@@ -136,6 +160,7 @@ class FixtureFormatTest {
             }
             assertTrue(Fixtures.realExpected(shot).entries.isNotEmpty(), "$shot.expected.json has no entries")
             assertTrue("real/$shot$PIXELS_SUFFIX" in Fixtures.files, "$shot has no pixels file")
+            assertTrue(Fixtures.realImport(shot).entries.isNotEmpty(), "$shot$IMPORT_SUFFIX has no entries")
         }
     }
 
@@ -178,5 +203,6 @@ class FixtureFormatTest {
 
     private companion object {
         const val PIXELS_SUFFIX = ".pixels.json"
+        const val IMPORT_SUFFIX = ".import.json"
     }
 }

@@ -100,10 +100,13 @@ Fixtures live under `core/fixtures/`.
 - `real/<shot>.jpg`: the screenshot.
 - `real/<shot>.vision.json` and `real/<shot>.paddle.json`: generated input files, one per engine. Never edit them by hand.
 - `real/<shot>.expected.json`: hand-written expected entries, shared by both engines.
+- `real/<shot>.import.json`: hand-written expected output of `CashbackImport.entries` for the shot, shared by both engines and by the on-device OCR tests (see [Real import expectations](#real-import-expectations)).
 - `synthetic/<case>.json`: hand-written input and expected entries in one file.
 - `imports/<case>.json`: a hand-written import of one or more synthetic pages with the expected output of `CashbackImport.entries`.
 
 `:core:generateTestFixtures` embeds every `core/fixtures/**/*.json` into the common tests, so a new file in any of these directories is picked up without any build change.
+
+`:shared:generateTestFixtures` embeds, for the end-to-end and device tests of `:shared`, the text of `real/*.vision.json`, `real/*.paddle.json` and `real/*.import.json` in `EmbeddedFixtures.files`, and the bytes of `real/*.jpg` in `EmbeddedFixtures.binaries` (base64 in the generated source, decoded on first access). `GenerateTestFixtures` takes the binary files through its optional `binaryFixtures` collection; a file may not be embedded both ways.
 
 ### Input
 
@@ -175,6 +178,22 @@ Fixtures live under `core/fixtures/`.
   - `match` is `"EXACT"`, `"TOLERANT"` or `"UNKNOWN"`, and it is `"UNKNOWN"` exactly when `categoryId` is `null`;
   - `percent` is the canonical decimal string.
 - `FixtureFormatTest` checks that every import fixture parses, that its pages carry no `entries`, that every page box is valid and that every `match` is a known kind that is `"UNKNOWN"` exactly when `categoryId` is `null`. `ImportFixturesTest` runs each one through `CashbackImport.entries` and compares the whole list.
+
+### Real import expectations
+
+```json
+{
+  "entries": [
+    {"categoryId": "hotels", "key": null, "percent": "5", "upTo": false, "selected": true, "baseRate": false, "match": "EXACT"},
+    {"categoryId": null, "key": "туту отели", "percent": "20", "upTo": false, "selected": false, "baseRate": false, "match": "UNKNOWN"}
+  ]
+}
+```
+
+- `entries` are the expected `ImportedEntry` values of the real shot imported on its own, in output order. Both engines must produce them, and so must the on-device engines (Android PaddleOCR, iOS Vision).
+- A known category is identified by `categoryId` alone and has `"key": null`, because the recognised text differs between engines. An unknown one has `"categoryId": null` and is identified by its comparison `key` (`categoryKey` of the recognised name).
+- `match` is a `MatchKind` name, `"UNKNOWN"` exactly when `categoryId` is `null`; `baseRate` is true exactly for `base_rate`; `percent` is the canonical decimal string.
+- `FixtureFormatTest` checks these rules and that every `categoryId` is in the dictionary. `RealImportTest` (`:core`) compares the whole list for both engines; display names stay in that test. `assertMatchesRealImport` in `:shared` commonTest makes the same comparison for the device tests: every expected entry present, none extra, in order.
 
 ## Regenerating the real fixtures
 
