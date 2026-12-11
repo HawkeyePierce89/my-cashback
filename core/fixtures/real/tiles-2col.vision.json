@@ -1,0 +1,48 @@
+{
+  "engine": "vision",
+  "image": {"width": 874, "height": 1280},
+  "lines": [
+    {
+      "text": "Ваши категории",
+      "box": {"left": 0.0382, "top": 0.0262, "right": 0.4719, "bottom": 0.0636},
+      "confidence": 1.0000,
+      "brightness": 0.9049
+    },
+    {
+      "text": "в декабре",
+      "box": {"left": 0.0364, "top": 0.0647, "right": 0.3046, "bottom": 0.1027},
+      "confidence": 1.0000,
+      "brightness": 0.9199
+    },
+    {
+      "text": "5% Такси",
+      "box": {"left": 0.0366, "top": 0.4577, "right": 0.1831, "bottom": 0.4767},
+      "confidence": 1.0000,
+      "brightness": 0.8698
+    },
+    {
+      "text": "5% Кафе и рестораны",
+      "box": {"left": 0.5119, "top": 0.4549, "right": 0.8564, "bottom": 0.4842},
+      "confidence": 1.0000,
+      "brightness": 0.7718
+    },
+    {
+      "text": "5% Здоровье и медицина",
+      "box": {"left": 0.0343, "top": 0.8062, "right": 0.4302, "bottom": 0.8344},
+      "confidence": 1.0000,
+      "brightness": 0.7982
+    },
+    {
+      "text": "5% Магазины одежды",
+      "box": {"left": 0.5099, "top": 0.8083, "right": 0.8563, "bottom": 0.8343},
+      "confidence": 1.0000,
+      "brightness": 0.8353
+    },
+    {
+      "text": "Условия начисления",
+      "box": {"left": 0.3135, "top": 0.8875, "right": 0.6842, "bottom": 0.9094},
+      "confidence": 1.0000,
+      "brightness": 0.6256
+    }
+  ]
+}

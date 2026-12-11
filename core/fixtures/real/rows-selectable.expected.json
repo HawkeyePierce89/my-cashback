@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {"name": "Все покупки", "percent": "1", "upTo": false, "selected": true, "baseRate": true},
+    {"name": "Все покупки", "percent": "2", "upTo": false, "selected": false, "baseRate": true},
+    {"name": "Авиабилеты", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Искусство", "percent": "25", "upTo": false, "selected": false, "baseRate": false},
+    {"name": "Медицинские клиники", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Одежда и обувь", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Отели", "percent": "5", "upTo": false, "selected": true, "baseRate": false},
+    {"name": "Туту Отели", "percent": "20", "upTo": false, "selected": false, "baseRate": false},
+    {"name": "Фото и видео", "percent": "5", "upTo": false, "selected": false, "baseRate": false},
+    {"name": "Ювелирные изделия", "percent": "5", "upTo": false, "selected": false, "baseRate": false}
+  ]
+}

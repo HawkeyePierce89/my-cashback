@@ -53,11 +53,13 @@ Brightness is the contrast of the text against its own box background, in `[0, 1
 For the pixels inside the line's box (the normalised box scaled to pixels, rounded outward to whole pixels and clipped to the image):
 
 1. Compute the luminance of every pixel, with R, G and B on `0..1`: `Y = 0.2126 R + 0.7152 G + 0.0722 B`.
-2. The background is the median `Y` of the box.
-3. The text pixels are the 20% of pixels with the largest `|Y − background|` (at least one pixel).
+2. The background is the median `Y` of the box (for an even pixel count, the mean of the two middle values).
+3. The text pixels are the `k = max(1, floor(n / 5))` pixels with the largest `|Y − background|`, where `n` is the number of pixels in the box.
 4. `brightness` is the mean `|Y − background|` over those text pixels.
 
-Read RGB from the decoded image in sRGB, without colour management to another space. An empty box gives `null`.
+Read RGB as 8-bit sRGB from the decoded image, without colour management to another space. An empty box gives `null`.
+
+The pixel box is `x` from `floor(left × width)` to `ceil(right × width)` (exclusive) and `y` from `floor(top × height)` to `ceil(bottom × height)` (exclusive). The fixture tool measures the box exactly as it is written to the fixture, that is after rounding to four decimals.
 
 ## Sanitisation
 
@@ -97,6 +99,7 @@ Fixtures live under `core/fixtures/`.
 
 - `engine` is `"vision"`, `"paddle"` or `"synthetic"`.
 - `brightness` may be `null`.
+- The fixture tool clamps engine boxes to `[0, 1]` and leaves out any line whose box, after rounding, is not valid (`left < right`, `top < bottom`).
 - Generated files are deterministic so that regenerating the Vision fixtures on the same machine is byte-identical:
   - box coordinates, confidence and brightness are rounded to four decimals and always written with exactly four decimals (`1.0000`, not `1`);
   - keys appear in the order shown above;
@@ -117,3 +120,11 @@ Fixtures live under `core/fixtures/`.
 - Entries are listed in reading order.
 - Vision fixtures compare `name` exactly. PaddleOCR fixtures compare names by `categoryKey`, because that model's capitalisation is unreliable.
 - A synthetic fixture holds the input fields and `entries` in one object.
+
+## Regenerating the real fixtures
+
+`tools/fixtures/generate.sh [vision|paddle|all]` rewrites `real/<shot>.<engine>.json` for every `real/<shot>.jpg`. It never touches the expected files.
+
+- `vision` needs only Xcode on macOS. It compiles `tools/fixtures/fixturegen.swift` with `swiftc` and runs `VNRecognizeTextRequest` (revision 3, accurate, `ru-RU` and `en-US`, language correction on). Regenerating on the same machine is byte-identical.
+- `paddle` needs Docker. It builds the image in `tools/fixtures/paddle/` (pinned `rapidocr`, `onnxruntime` and `pillow`; PP-OCRv5 Cyrillic mobile recognition), which needs network on the first build only, because the models are downloaded at build time. The container then runs with `--network none`.
+- Both engines' raw output goes through `fixturegen annotate`, the single brightness implementation, to produce the final file. Intermediate files are written to `tools/fixtures/.out/`, which git ignores.

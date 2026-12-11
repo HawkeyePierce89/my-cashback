@@ -1,0 +1,48 @@
+{
+  "engine": "paddle",
+  "image": {"width": 874, "height": 1280},
+  "lines": [
+    {
+      "text": "Ваши категории",
+      "box": {"left": 0.0297, "top": 0.0188, "right": 0.4794, "bottom": 0.0625},
+      "confidence": 0.9878,
+      "brightness": 0.8644
+    },
+    {
+      "text": "в декабре",
+      "box": {"left": 0.0252, "top": 0.0609, "right": 0.3135, "bottom": 0.1055},
+      "confidence": 0.9782,
+      "brightness": 0.8703
+    },
+    {
+      "text": "5% ТаКсИ",
+      "box": {"left": 0.0297, "top": 0.4516, "right": 0.1865, "bottom": 0.4805},
+      "confidence": 0.8040,
+      "brightness": 0.7105
+    },
+    {
+      "text": "5% КАфе и рестОрАНы",
+      "box": {"left": 0.5080, "top": 0.4516, "right": 0.8570, "bottom": 0.4844},
+      "confidence": 0.7338,
+      "brightness": 0.6984
+    },
+    {
+      "text": "5% ЗДОРОВЬЕ И мЕДИЦИНа",
+      "box": {"left": 0.0309, "top": 0.8055, "right": 0.4359, "bottom": 0.8359},
+      "confidence": 0.7812,
+      "brightness": 0.7759
+    },
+    {
+      "text": "5% Магазины одежды",
+      "box": {"left": 0.5080, "top": 0.8055, "right": 0.8581, "bottom": 0.8352},
+      "confidence": 0.9067,
+      "brightness": 0.7720
+    },
+    {
+      "text": "Условия начисления",
+      "box": {"left": 0.3066, "top": 0.8836, "right": 0.6888, "bottom": 0.9125},
+      "confidence": 0.9889,
+      "brightness": 0.5719
+    }
+  ]
+}

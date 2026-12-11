@@ -309,25 +309,25 @@ The core is tested on the JVM and on an iOS simulator target against six real OC
   - kotlinx-serialization-json in commonTest.
 - Create: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/parser/fixtures/FixtureModel.kt` (serializable test DTOs and mapping to `OcrPage`), `FixtureFormatTest.kt`
 
-- [ ] copy the three screenshots with `cp`, then verify that the originals' checksums are unchanged
-- [ ] `fixturegen.swift`:
+- [x] copy the three screenshots with `cp`, then verify that the originals' checksums are unchanged
+- [x] `fixturegen.swift`:
   - `vision` mode with box conversion to the top-left convention
   - `annotate` mode computing brightness per the documented algorithm with CoreGraphics
   - deterministic output: four-decimal rounding of boxes, brightness and confidence, fixed key order, engine line order, trailing newline
-- [ ] PaddleOCR container:
+- [x] PaddleOCR container:
   - pinned rapidocr and onnxruntime
   - Cyrillic PP-OCRv5 mobile model downloaded at build time
   - outputs text, confidence and normalised bounding rectangles
-- [ ] `generate.sh vision|paddle|all`: writes each fixture through `annotate`, with intermediate files in the ignored `tools/fixtures/.out/`
-- [ ] run `tools/fixtures/generate.sh all`, then run `tools/fixtures/generate.sh vision` a second time and confirm `git diff --exit-code` over the Vision fixtures is empty (byte-identical regeneration)
-- [ ] commit the six fixtures; write the three `expected.json` files exactly as listed in the ticket
-- [ ] `FixtureFormatTest`:
+- [x] `generate.sh vision|paddle|all`: writes each fixture through `annotate`, with intermediate files in the ignored `tools/fixtures/.out/`
+- [x] run `tools/fixtures/generate.sh all`, then run `tools/fixtures/generate.sh vision` a second time and confirm `git diff --exit-code` over the Vision fixtures is empty (byte-identical regeneration)
+- [x] commit the six fixtures; write the three `expected.json` files exactly as listed in the ticket
+- [x] `FixtureFormatTest`:
   - every fixture file parses
   - boxes lie in [0, 1] with left < right and top < bottom
   - each real shot has both engines and an expected file
   - brightness is present in the real fixtures
   - numeric values in the real fixtures have at most four decimals
-- [ ] run `./gradlew :core:allTests`; it must pass
+- [x] run `./gradlew :core:allTests`; it must pass
 
 ### Task 7: Column regions, geometric pairing, base rate, order, duplicates and synthetic layout fixtures
 

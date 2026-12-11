@@ -1,0 +1,120 @@
+{
+  "engine": "vision",
+  "image": {"width": 797, "height": 1280},
+  "lines": [
+    {
+      "text": "1% Все покупки",
+      "box": {"left": 0.1622, "top": 0.0471, "right": 0.4467, "bottom": 0.0747},
+      "confidence": 1.0000,
+      "brightness": 0.6330
+    },
+    {
+      "text": "2% Все покупки",
+      "box": {"left": 0.1647, "top": 0.1309, "right": 0.4543, "bottom": 0.1577},
+      "confidence": 1.0000,
+      "brightness": 0.1648
+    },
+    {
+      "text": "Только по кредитной карте •",
+      "box": {"left": 0.1654, "top": 0.1625, "right": 0.6291, "bottom": 0.1844},
+      "confidence": 1.0000,
+      "brightness": 0.2299
+    },
+    {
+      "text": "5% Авиабилеты",
+      "box": {"left": 0.1679, "top": 0.2437, "right": 0.4511, "bottom": 0.2656},
+      "confidence": 1.0000,
+      "brightness": 0.7519
+    },
+    {
+      "text": "25% Искусство",
+      "box": {"left": 0.1646, "top": 0.3417, "right": 0.4442, "bottom": 0.3695},
+      "confidence": 1.0000,
+      "brightness": 0.1612
+    },
+    {
+      "text": "5% Медицинские клиники",
+      "box": {"left": 0.1649, "top": 0.4400, "right": 0.6370, "bottom": 0.4696},
+      "confidence": 1.0000,
+      "brightness": 0.6274
+    },
+    {
+      "text": "5% Одежда и обувь",
+      "box": {"left": 0.1652, "top": 0.5356, "right": 0.5216, "bottom": 0.5660},
+      "confidence": 1.0000,
+      "brightness": 0.6234
+    },
+    {
+      "text": "5% Отели",
+      "box": {"left": 0.1653, "top": 0.6357, "right": 0.3434, "bottom": 0.6627},
+      "confidence": 1.0000,
+      "brightness": 0.6405
+    },
+    {
+      "text": "tutu",
+      "box": {"left": 0.0451, "top": 0.7406, "right": 0.1304, "bottom": 0.7563},
+      "confidence": 1.0000,
+      "brightness": 0.2778
+    },
+    {
+      "text": "20% Туту Отели",
+      "box": {"left": 0.1654, "top": 0.7375, "right": 0.4561, "bottom": 0.7625},
+      "confidence": 1.0000,
+      "brightness": 0.1710
+    },
+    {
+      "text": "5% Фото и видео",
+      "box": {"left": 0.1673, "top": 0.8347, "right": 0.4767, "bottom": 0.8603},
+      "confidence": 1.0000,
+      "brightness": 0.1693
+    },
+    {
+      "text": "5% Ювелирные изделия",
+      "box": {"left": 0.1675, "top": 0.9335, "right": 0.6069, "bottom": 0.9602},
+      "confidence": 1.0000,
+      "brightness": 0.1695
+    },
+    {
+      "text": "-",
+      "box": {"left": 0.7243, "top": 0.1312, "right": 0.7419, "bottom": 0.1391},
+      "confidence": 1.0000,
+      "brightness": 0.4995
+    },
+    {
+      "text": "premiUm",
+      "box": {"left": 0.6642, "top": 0.1375, "right": 0.7619, "bottom": 0.1469},
+      "confidence": 0.5000,
+      "brightness": 0.4905
+    },
+    {
+      "text": "premiOm",
+      "box": {"left": 0.6610, "top": 0.3431, "right": 0.7623, "bottom": 0.3611},
+      "confidence": 1.0000,
+      "brightness": 0.4447
+    },
+    {
+      "text": "premiOm",
+      "box": {"left": 0.6640, "top": 0.5401, "right": 0.7621, "bottom": 0.5567},
+      "confidence": 0.5000,
+      "brightness": 0.7756
+    },
+    {
+      "text": "premiOm",
+      "box": {"left": 0.6611, "top": 0.7372, "right": 0.7622, "bottom": 0.7545},
+      "confidence": 1.0000,
+      "brightness": 0.4539
+    },
+    {
+      "text": "premiOm",
+      "box": {"left": 0.6613, "top": 0.8360, "right": 0.7620, "bottom": 0.8526},
+      "confidence": 0.5000,
+      "brightness": 0.4591
+    },
+    {
+      "text": "premiÚm",
+      "box": {"left": 0.6613, "top": 0.9345, "right": 0.7620, "bottom": 0.9510},
+      "confidence": 0.5000,
+      "brightness": 0.4544
+    }
+  ]
+}
