@@ -343,17 +343,17 @@ All of this stage stays inside `:core`, which remains pure Kotlin. There are thr
 
 ### Task 9: Update documentation
 
-- [ ] Create `docs/categories.md`:
+- [x] Create `docs/categories.md`:
   - the dictionary structure, versioning and the never-change rule for identifiers;
   - how to add a category or an alias, and the conservative-merge policy with the required examples;
   - the validation tests;
   - the normaliser rules: exact, tolerant thresholds, ties, display repair.
-- [ ] Create `docs/import.md`: `CashbackImport.entries`, the `ImportedEntry` fields, selection across pages, dedupe identity, order, never throws.
-- [ ] Update `docs/parser-input.md`:
+- [x] Create `docs/import.md`: `CashbackImport.entries`, the `ImportedEntry` fields, selection across pages, dedupe identity, order, never throws.
+- [x] Update `docs/parser-input.md`:
   - brightness grouping over the whole import;
   - the import fixture format under `imports/`;
   - a summary of the continuation (including the hyphen rule), generic-word and limit/condition rules, with pointers to the KDoc.
-- [ ] Update `README.md`: the module table (`core.category`, `core.importing`, `core/fixtures/imports/`), the tests section and links to the new docs.
+- [x] Update `README.md`: the module table (`core.category`, `core.importing`, `core/fixtures/imports/`), the tests section and links to the new docs.
 
 ## Appendix: canonical categories (id: display name; notable aliases)
 

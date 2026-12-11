@@ -1,6 +1,6 @@
 # Parser input
 
-The cashback parser in `:core` (`ws.karmanov.mycashback.core.parser`) takes one OCR pass over one screenshot as an `OcrPage` and returns cashback entries. This document defines that input so that every producer gives the parser the same numbers: the fixture tool today, and the Android and iOS OCR layers later.
+The cashback parser in `:core` (`ws.karmanov.mycashback.core.parser`) takes one OCR pass over one screenshot as an `OcrPage`. The public entry point, `CashbackImport.entries` (see [Import pipeline](import.md)), takes the pages of all screenshots of one import and returns the final categories. This document defines that input so that every producer gives the parser the same numbers: the fixture tool today, and the Android and iOS OCR layers later. It also summarises how the parser reads names and describes the fixture files.
 
 ## Model
 
@@ -61,7 +61,7 @@ Read RGB from the decoded image converted to 8-bit sRGB: an image tagged with an
 
 The pixel box is `x` from `floor(left × width)` to `ceil(right × width)` (exclusive) and `y` from `floor(top × height)` to `ceil(bottom × height)` (exclusive). The fixture tool measures the box exactly as it is written to the fixture, that is after rounding to four decimals.
 
-How the parser uses it: an entry's brightness is the mean over its lines that have a value. If any entry has none, or the page has fewer than 2 entries, every entry is selected. Otherwise the values are sorted and split at the largest gap between neighbours; there are two groups when that gap is at least `0.15` (`SelectionClassifier.MIN_GAP`) and also larger than the spread inside each group, and the low group is reported as not selected. Unselected entries are never dropped. On the real fixtures the two groups of `rows-selectable` lie 0.42–0.45 apart, while each group spreads less than 0.13.
+How the parser uses it: grouping runs once over the entries of every page of one import together, not page by page, so a screenshot that holds only dimmed rows is reported as not selected when another screenshot of the import has the selected ones. An entry's brightness is the mean over its lines that have a value. If any entry of the import has none, or the import has fewer than 2 entries, every entry is selected. Otherwise the values are sorted and split at the largest gap between neighbours; there are two groups when that gap is at least `0.15` (`SelectionClassifier.MIN_GAP`) and also larger than the spread inside each group, and the low group is reported as not selected. Unselected entries are never dropped. On the real fixtures the two groups of `rows-selectable` lie 0.42–0.45 apart, while each group spreads less than 0.13.
 
 ## Sanitisation
 
@@ -73,6 +73,25 @@ The parser accepts any input and never throws. Before parsing it:
 - clamps confidence and brightness to `[0, 1]`, and treats a non-finite brightness as `null`;
 - trims the text and collapses whitespace runs to one space.
 
+## How names are read
+
+A summary of the classification rules that shape a name. The KDoc of each named constant and function in `LineClassifier.kt` and `NameContinuation.kt` is the authoritative reference.
+
+- **Generic words.** When a percentage's own text consists only of words from `GENERIC_WORDS` ("Кэшбэк 5%", "Cashback 5%", "Бонусами на 5%"), the segment is a bare percentage, and geometry pairs it with the real name beside it. Words are compared exactly by `categoryKey` word, never fuzzily: "Кэшбак 5%" and "Кэшбэк на такси 5%" stay entries.
+- **Monetary limits.** A fragment matching `MONETARY_LIMIT` is removed anywhere in a name. The fragment is a keyword (`до`, `макс.`, `максимум`, `не более`) at the start of a word, an integer with optional single-space groups of three digits, a currency marker (`₽`, `руб.`, `руб`, `р.`) and an optional `в месяц`, `в мес.` or `/мес`. "Такси 5% до 3000 ₽" gives "Такси", and a line that is only a limit ("до 1 000 ₽ в месяц") is noise. The currency is required, so "до 3000", "Товары до дома" and "Такси до 5%" (an up-to rate) are untouched. Matching is case-insensitive, and word boundaries are checked with `isLetterOrDigit`, not `\b`, because Cyrillic `\b` differs between JVM and Native.
+- **Conditions.** From the first whole-word `CONDITION_PHRASES` entry (`только по`, `кроме`) to the end, a name is cut: "Такси 5% только по кредитной карте" gives "Такси". A line that starts with one is a caption and is noise.
+- Limits and conditions are removed after the percentage, and then the letter-count and generic-word checks run again, so "5% до 3000 ₽" is a bare percentage.
+- **Short names.** Text without a percentage needs at least `MIN_CANDIDATE_LETTERS` (3) letters to be a name candidate. A two-letter text is a candidate only when its key is a dictionary alias ("ЖД", "ТВ", "Ж/Д"), so "ЖК" and "Ок" stay noise.
+- **Wrapped names** (`NameContinuation`). This step runs after the column layout and before pairing. It joins a name wrapped onto two or three lines: "Связь, интернет" / "и телевидение" / "5%" becomes "Связь, интернет и телевидение = 5". A fragment is a name candidate or an entry. Bare percentages and noise never join. An upper and a lower fragment join when all of these hold:
+  - the lower one is directly below, with a gap of at most `MAX_CONTINUATION_GAP_SHARE` (0.5) × the larger height;
+  - the heights differ by a ratio of at most `MAX_CONTINUATION_HEIGHT_RATIO` (1.25);
+  - their left edges or centres differ by at most `MAX_CONTINUATION_ALIGN_SHARE` (0.5) × the larger height. An entry is measured by its whole box and also by the slice holding its name;
+  - their brightness differs by at most `MAX_CONTINUATION_BRIGHTNESS_DIFF` (0.10) when both have one;
+  - both are in the same column region.
+
+  A chain has at most `MAX_CONTINUATION_LINES` (3) lines and at most one percentage-bearing line. When several lower fragments qualify, the smallest gap wins, then the smallest alignment offset. The joined name is the extracted names top to bottom, separated by one space. The percentage and the up-to flag come from the percentage-bearing line, wherever it is in the chain.
+- **Line-break hyphen.** When the name part of the upper line ends with a hyphen (`LINE_BREAK_HYPHENS`) right after a letter ("Развле-", "5% Развле-", "Развле- 5%"), the next fragment joins with no space: "Развле-" / "чения" gives "Развлечения". A dash after a space ("Кафе -" / "бар") is a separator, and the fragments join with a space.
+
 ## Fixture JSON
 
 Fixtures live under `core/fixtures/`.
@@ -81,6 +100,9 @@ Fixtures live under `core/fixtures/`.
 - `real/<shot>.vision.json` and `real/<shot>.paddle.json`: generated input files, one per engine. Never edit them by hand.
 - `real/<shot>.expected.json`: hand-written expected entries, shared by both engines.
 - `synthetic/<case>.json`: hand-written input and expected entries in one file.
+- `imports/<case>.json`: a hand-written import of one or more synthetic pages with the expected output of `CashbackImport.entries`.
+
+`:core:generateTestFixtures` embeds every `core/fixtures/**/*.json` into the common tests, so a new file in any of these directories is picked up without any build change.
 
 ### Input
 
@@ -122,6 +144,36 @@ Fixtures live under `core/fixtures/`.
 - Entries are listed in reading order.
 - Vision fixtures compare `name` exactly. PaddleOCR fixtures compare names by `categoryKey`, because that model's capitalisation is unreliable.
 - A synthetic fixture holds the input fields and `entries` in one object, plus an optional `description` of the layout it exercises. Its image is 1000 × 2000 px, so box values are whole pixels divided by those sides. An empty `entries` list means the page must yield nothing.
+
+### Import fixtures
+
+```json
+{
+  "description": "A misread base-rate line maps tolerantly to base_rate; an unknown name keeps its own text.",
+  "pages": [
+    {
+      "engine": "synthetic",
+      "image": {"width": 1000, "height": 2000},
+      "lines": [
+        {"text": "Все покупкки 1%", "box": {"left": 0.04, "top": 0.07, "right": 0.5, "bottom": 0.085}, "confidence": 0.93, "brightness": 0.8},
+        {"text": "4% Лунные прогулки", "box": {"left": 0.04, "top": 0.12, "right": 0.5, "bottom": 0.135}, "confidence": 0.99, "brightness": 0.8}
+      ]
+    }
+  ],
+  "entries": [
+    {"categoryId": "base_rate", "displayName": "Всё остальное", "recognizedName": "Все покупкки", "percent": "1", "upTo": false, "selected": true, "baseRate": true, "match": "TOLERANT"},
+    {"categoryId": null, "displayName": "Лунные прогулки", "recognizedName": "Лунные прогулки", "percent": "4", "upTo": false, "selected": true, "baseRate": false, "match": "UNKNOWN"}
+  ]
+}
+```
+
+- `description` says which import-level behaviour the case exercises.
+- `pages` are input objects in the synthetic format above, in import order, with their `lines` but without `entries`.
+- `entries` are the expected `ImportedEntry` values in output order (see [Import pipeline](import.md#importedentry)):
+  - `categoryId` is a dictionary id, or `null` for an unknown name;
+  - `match` is `"EXACT"`, `"TOLERANT"` or `"UNKNOWN"`, and it is `"UNKNOWN"` exactly when `categoryId` is `null`;
+  - `percent` is the canonical decimal string.
+- `FixtureFormatTest` checks that every import fixture parses, that its pages carry no `entries` and that every page box is valid. `ImportFixturesTest` runs each one through `CashbackImport.entries` and compares the whole list.
 
 ## Regenerating the real fixtures
 

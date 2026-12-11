@@ -1,9 +1,9 @@
 # my-cashback
 
-My Cashback is a Kotlin Multiplatform app for Android and iOS that will read a bank's cashback categories from a screenshot. This first stage contains:
+My Cashback is a Kotlin Multiplatform app for Android and iOS that will read a bank's cashback categories from screenshots. The project so far contains:
 
 - an Android app and an iOS app that both open a Compose Multiplatform placeholder screen showing "My Cashback";
-- a pure Kotlin core that turns one OCR pass over a screenshot into cashback entries and picks the import month;
+- a pure Kotlin core that turns the OCR passes over the screenshots of one import into canonical cashback categories, using a built-in category dictionary, and picks the import month;
 - a developer tool, outside the app build, that regenerates the real OCR test fixtures.
 
 The apps do not run OCR yet and need no network access.
@@ -12,13 +12,13 @@ The apps do not run OCR yet and need no network access.
 
 | Path | What it is |
 |---|---|
-| `core/` | `:core`, pure Kotlin Multiplatform (`jvm`, `iosArm64`, `iosSimulatorArm64`). Its only dependency is kotlinx-datetime: no Android, Compose or iOS code. `ws.karmanov.mycashback.core.parser` holds the cashback screenshot parser, and `ws.karmanov.mycashback.core.month` holds the import month logic. |
-| `core/fixtures/` | Test fixtures: `real/` has three screenshots, their Apple Vision and PaddleOCR outputs and the expected entries; `synthetic/` has hand-written layout cases. A Gradle task embeds them into the common tests, so the JVM and the iOS simulator run the same tests. |
+| `core/` | `:core`, pure Kotlin Multiplatform (`jvm`, `iosArm64`, `iosSimulatorArm64`). Its only dependency is kotlinx-datetime: no Android, Compose or iOS code. Its packages are:<br>- `ws.karmanov.mycashback.core.importing`: the public entry point `CashbackImport.entries`, which turns the pages of one import into the confirmation-screen list;<br>- `ws.karmanov.mycashback.core.parser`: the screenshot parser (internal, apart from the input model, `Percent` and `categoryKey`);<br>- `ws.karmanov.mycashback.core.category`: the versioned category dictionary and the normaliser;<br>- `ws.karmanov.mycashback.core.month`: the import month logic. |
+| `core/fixtures/` | Test fixtures: `real/` has three screenshots, their Apple Vision and PaddleOCR outputs and the expected entries; `synthetic/` has hand-written layout cases; `imports/` has hand-written multi-page imports with their expected confirmation-screen entries. A Gradle task embeds them into the common tests, so the JVM and the iOS simulator run the same tests. |
 | `shared/` | `:shared`, the Compose Multiplatform UI (`App()`). It is an Android KMP library plus the static iOS framework `Shared`, and it exposes `:core` as an `api` dependency. |
 | `androidApp/` | `:androidApp`, the Android application (`ws.karmanov.mycashback`, minSdk 26, targetSdk 37). Its single activity shows `App()`. |
 | `iosApp/` | The Xcode project for the SwiftUI app (bundle id `ws.karmanov.mycashback`, iOS 16.0+). It hosts `MainViewController()` from `Shared`. The project is committed, so you do not need xcodegen. |
 | `tools/fixtures/` | The fixture generator: `fixturegen.swift` (Apple Vision and brightness annotation), a PaddleOCR Docker image and `generate.sh`. |
-| `docs/` | [Parser input](docs/parser-input.md) defines the OCR input model: coordinate convention, conversion from Apple Vision and PaddleOCR, brightness and the fixture file format. |
+| `docs/` | Documentation:<br>- [Parser input](docs/parser-input.md): the OCR input model (coordinate convention, conversion from Apple Vision and PaddleOCR, brightness), how names are read, and the fixture file formats;<br>- [Category dictionary](docs/categories.md): the dictionary structure, the rules for changing it, and the normaliser;<br>- [Import pipeline](docs/import.md): `CashbackImport.entries` and the `ImportedEntry` fields. |
 
 `:androidApp` consumes the `jvm` variant of `:core` directly. The `:core` Android-target fallback was not needed.
 
@@ -71,7 +71,14 @@ The app is built for `arm64` only (Apple silicon simulators), because `:shared` 
 ./gradlew :core:allTests :shared:allTests
 ```
 
-This runs the common tests on the JVM (or the Android host for `:shared`) and on the iOS simulator. The `:core` tests cover the parser, the import month logic and every real and synthetic fixture.
+This runs the common tests on the JVM (or the Android host for `:shared`) and on the iOS simulator. The `:core` tests cover:
+
+- the parser and every real and synthetic fixture;
+- the category dictionary validation (unique ids, no alias shared by two categories, the required merges and separations) and the normaliser;
+- the import pipeline: every `imports/` fixture, and the real screenshots of both engines mapped to canonical categories;
+- the import month logic.
+
+The project has no linter or coverage tool.
 
 ## Regenerate the OCR fixtures
 
