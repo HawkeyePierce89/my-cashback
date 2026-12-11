@@ -75,6 +75,7 @@ None of these does networking, analytics or crash reporting.
 | `androidx.test:runner`, `androidx.test.ext:junit` | `:androidApp` androidTest only | The instrumentation runner for the device tests. |
 | `org.jetbrains.compose.ui:ui-test` (androidTest), `androidx.compose.ui:ui-test-manifest` (`debugImplementation`) | `:androidApp` | Compose UI tests on the emulator; the debug-only manifest registers the test host Activity. Not in release builds. |
 | `app.cash.sqldelight:android-driver` | `:androidApp` androidTest | The in-memory store of the device tests (`:data` keeps the driver as `implementation`). |
+| `org.jetbrains.kotlinx:kotlinx-coroutines-core` | `:androidApp` | The PaddleOCR engine runs on `Dispatchers.Default`, holds a `Mutex` and is cancellable. `:shared` keeps coroutines as `implementation`, so the app declares it directly. |
 | `kotlin("test-junit")` | `:androidApp` test only | The JVM unit tests of the pure OCR steps (kotlin.test on JUnit 4, which AGP runs). |
 | `kotlin("test")`, `kotlinx-coroutines-test`, `kotlinx-serialization-json` | `:androidApp` androidTest only | Assertions, coroutine tests and the fixture files on the device. |
 | `kotlin("test")` | `buildSrc` test only | Tests of the model lock and manifest permission parsers. |
@@ -129,7 +130,7 @@ The SQLDelight native driver in `:data` needs the system SQLite. `Shared` is a s
 
 The app is built for `arm64` only (Apple silicon simulators), because `:shared` has no `iosX64` target.
 
-The app also links `-framework Vision -framework PhotosUI` (in `OTHER_LDFLAGS`) for the screenshot import, and `:shared` passes the same frameworks to its test executables. The photo picker needs no photo-library access, so `Info.plist` has no usage-description key.
+The app also links `-framework Vision -framework PhotosUI` (in `OTHER_LDFLAGS`) for the screenshot import, and `:shared` passes the same frameworks to its test executables. Another target that embeds `Shared` needs these frameworks as well as `-lsqlite3`. The photo picker needs no photo-library access, so `Info.plist` has no usage-description key.
 
 ## Run the tests
 

@@ -118,17 +118,41 @@ class VisionImportTest {
     }
 
     @Test
+    fun aScreenshotOverThePixelLimitIsRecognisedAtTheOriginalScale() = runBlocking {
+        val shot = "rows-selectable"
+        val factor = 3
+        val single = recognizer.recognise(realScreenshot(shot).toNSData()).page()
+        // 2391 × 3840 = 9.18 MP: decoded smaller than the original, so the boxes are scaled back.
+        val large = timed("recognise $shot × $factor scale (2391 × 3840)") { recognizer.recognise(scaledPng(realScreenshot(shot), factor)).page() }
+        assertEquals(797 * factor to 1280 * factor, large.imageWidth to large.imageHeight, "the original size")
+        println("vision: $shot scaled × $factor, ${large.lines.size} lines for ${single.lines.size}:\n${describe(large)}")
+
+        // Boxes are normalised to the image, so each line of the single run lies in the same place.
+        val problems = single.lines.mapNotNull { line ->
+            val best = large.lines.maxOfOrNull { iou(it.box, line.box) } ?: 0.0
+            if (best < MIN_IOU) "\"${line.text}\": best IoU ${round4(best)}" else null
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+        assertMatchesRealImport(shot, CashbackImport.entries(listOf(large)), "$shot scaled × $factor")
+    }
+
+    @Test
     fun cancellingStopsTheRecognition() = runBlocking {
         val data = stackedPng(realScreenshot("rows-selectable"), 5)
+        val fullMark = TimeSource.Monotonic.markNow()
+        recognizer.recognise(data).page()
+        val full = fullMark.elapsedNow()
+
         val mark = TimeSource.Monotonic.markNow()
         val run = async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) { recognizer.recognise(data) }
         delay(300)
         run.cancelAndJoin()
         val elapsed = mark.elapsedNow()
-        println("vision: cancelled after 300 ms, stopped after ${elapsed.inWholeMilliseconds} ms")
+        println("vision: a full run took ${full.inWholeMilliseconds} ms; cancelled after 300 ms, stopped after ${elapsed.inWholeMilliseconds} ms")
         assertTrue(run.isCancelled)
-        // A full run of this image takes several seconds; a cancelled one stops at the next tile.
-        assertTrue(elapsed.inWholeMilliseconds < 5_000, "cancelling took $elapsed")
+        // A cancelled run stops at the next tile (or Vision drops the running request): well before
+        // a full run of the four tiles would end.
+        assertTrue(elapsed < full / 2, "cancelling took $elapsed, a full run $full")
     }
 
     @Test

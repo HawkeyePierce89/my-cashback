@@ -15,9 +15,6 @@ import kotlin.math.round
 /** A width and a height in pixels. */
 internal data class Size(val width: Int, val height: Int)
 
-/** A detected line in pixels of the whole decoded image. */
-internal data class DetectedLine(val rect: PixelRect, val score: Double)
-
 /**
  * The text detector: the PP-OCRv6 small DB model on one tile of a screenshot, prepared and
  * post-processed as rapidocr 3.10.1 does it for a whole image.
@@ -34,7 +31,7 @@ internal class PaddleDetector(
      *
      * [run] executes the model; the engine passes one that can be terminated on cancellation.
      */
-    fun detect(pixels: PixelSource, tile: Tile, run: (OrtSession, Map<String, OnnxTensor>) -> OrtSession.Result): List<DetectedLine> {
+    fun detect(pixels: PixelSource, tile: Tile, run: (OrtSession, Map<String, OnnxTensor>) -> OrtSession.Result): List<PixelRect> {
         val width = pixels.width
         val height = tile.height
         val prepared = preprocessedSize(width, height)
@@ -57,8 +54,14 @@ internal class PaddleDetector(
         val prob = OnnxTensor.createTensor(environment, buffer, shape).use { tensor ->
             run(session, mapOf(inputName to tensor)).use { result ->
                 val output = result.get(0) as OnnxTensor
+                // getFloatBuffer already copies the output into a heap buffer: use its array rather
+                // than copying it again (a 1184 × 1920 input is 9 MB, on a heap that may be 48 MB).
                 val values = output.floatBuffer
-                FloatArray(values.remaining()).also { values.get(it) }
+                if (values.hasArray() && values.arrayOffset() == 0 && values.array().size == values.remaining()) {
+                    values.array()
+                } else {
+                    FloatArray(values.remaining()).also { values.get(it) }
+                }
             }
         }
         check(prob.size == input.width * input.height) { "unexpected detector output size ${prob.size}" }
@@ -67,14 +70,11 @@ internal class PaddleDetector(
         val scaleX = width.toDouble() / prepared.width
         val scaleY = height.toDouble() / prepared.height
         return DbPostProcess.boxes(prob, input.width, input.height, prepared.width, prepared.height).map { box ->
-            DetectedLine(
-                rect = PixelRect(
-                    left = (box.left * scaleX).coerceIn(0.0, width.toDouble()),
-                    top = (box.top * scaleY).coerceIn(0.0, height.toDouble()) + tile.top,
-                    right = (box.right * scaleX).coerceIn(0.0, width.toDouble()),
-                    bottom = (box.bottom * scaleY).coerceIn(0.0, height.toDouble()) + tile.top,
-                ),
-                score = box.score,
+            PixelRect(
+                left = (box.left * scaleX).coerceIn(0.0, width.toDouble()),
+                top = (box.top * scaleY).coerceIn(0.0, height.toDouble()) + tile.top,
+                right = (box.right * scaleX).coerceIn(0.0, width.toDouble()),
+                bottom = (box.bottom * scaleY).coerceIn(0.0, height.toDouble()) + tile.top,
             )
         }
     }
@@ -140,16 +140,16 @@ internal class PaddleDetector(
          * whose tops differ by less than [SAME_LINE_DY] form one line, and each line is ordered left
          * to right.
          */
-        fun <T> sortedForReading(items: List<T>, rect: (T) -> PixelRect): List<T> {
-            if (items.isEmpty()) return items
-            val byTop = items.sortedBy { rect(it).top }
+        fun sortedForReading(rects: List<PixelRect>): List<PixelRect> {
+            if (rects.isEmpty()) return rects
+            val byTop = rects.sortedBy { it.top }
             val lineIds = IntArray(byTop.size)
             for (i in 1 until byTop.size) {
-                val dy = rect(byTop[i]).top - rect(byTop[i - 1]).top
+                val dy = byTop[i].top - byTop[i - 1].top
                 lineIds[i] = lineIds[i - 1] + if (dy >= SAME_LINE_DY) 1 else 0
             }
             return byTop.indices
-                .sortedWith(compareBy<Int>({ lineIds[it] }, { rect(byTop[it]).left }))
+                .sortedWith(compareBy<Int>({ lineIds[it] }, { byTop[it].left }))
                 .map { byTop[it] }
         }
     }

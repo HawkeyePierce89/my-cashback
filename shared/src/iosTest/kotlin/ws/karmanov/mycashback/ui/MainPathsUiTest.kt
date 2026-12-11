@@ -45,6 +45,8 @@ import ws.karmanov.mycashback.ui.importing.FakeScreenshot
 import ws.karmanov.mycashback.ui.importing.FakeScreenshotSource
 import ws.karmanov.mycashback.ui.importing.ImportDialogTags
 import ws.karmanov.mycashback.ui.importing.PickResult
+import ws.karmanov.mycashback.ui.importing.RecognitionResult
+import ws.karmanov.mycashback.ui.importing.ScreenshotFailure
 import ws.karmanov.mycashback.ui.importing.Screenshot
 import ws.karmanov.mycashback.ui.importing.ImportTags
 import ws.karmanov.mycashback.ui.importing.screenshotsOf
@@ -481,6 +483,44 @@ class MainPathsUiTest {
         onNodeWithContentDescription("Назад").performClick()
         awaitNode(hasContentDescription("Такси, Альфа, 5%"))
         waitUntil(timeoutMillis = 10_000) { count(hasContentDescription("Назад")) == 0 }
+    }
+
+    @Test
+    fun anImportThatRecognisesNothingOffersManualEntryWithThePrefill() = runComposeUiTest {
+        saveRule("Альфа", "taxi", "5")
+        // "Бета" has rules for January only, so the December overview lists it in the hint.
+        saveJanuaryRule("Бета")
+        val source = FakeScreenshotSource(PickResult.Picked(listOf(FakeScreenshot("blank"))))
+        setContent { App(AppContainer(store, clock, screenshotSource = source)) }
+        awaitNode(hasContentDescription("Добавить категории для банка Бета"))
+
+        onNodeWithContentDescription("Добавить категории для банка Бета").performClick()
+        awaitNode(hasText("Из скриншотов"))
+        onNodeWithText("Из скриншотов").performClick()
+        awaitNode(hasText("Ничего не распознано"))
+        onNodeWithText("На скриншотах не найдено категорий кешбэка.").assertIsDisplayed()
+        assertEquals(0, count(hasText("Проверьте категории")))
+
+        onNodeWithText("Ввести вручную").performClick()
+        awaitNode(hasText("Новое правило"))
+        awaitGone(hasText("Ничего не распознано"))
+        onNodeWithTag(EditorTags.BANK).assert(hasText("Бета"))
+    }
+
+    @Test
+    fun anUnreadableScreenshotShowsItsMessageAndStaysOnTheOverview() = runComposeUiTest {
+        val shot = FakeScreenshot("unreadable")
+        val source = FakeScreenshotSource(PickResult.Picked(listOf(shot)))
+        source.answer(shot, RecognitionResult.Failed(ScreenshotFailure.IMAGE_UNREADABLE))
+        setContent { App(AppContainer(store, clock, screenshotSource = source)) }
+
+        startImport()
+        awaitNode(hasText("Не удалось открыть скриншот."))
+        awaitGone(hasTestTag(ImportDialogTags.PROGRESS))
+        assertEquals(0, count(hasText("Проверьте категории")))
+        assertEquals(0, count(hasText("Ничего не распознано")))
+        onNodeWithText("Пока нет ни одной категории кешбэка").assertIsDisplayed()
+        assertEquals(listOf<Screenshot>(shot), source.recognised)
     }
 
     // --- Bank names that a raw route would misread ---

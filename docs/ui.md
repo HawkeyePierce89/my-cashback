@@ -132,17 +132,16 @@ Composables only render state and forward intents.
 
 ### App container
 
-`AppContainer(store, clock, screenshotSource: ScreenshotSource?)` holds what the whole app shares:
+`AppContainer(store, clock, screenshotSource: ScreenshotSource?, scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))` holds what the whole app shares; `scope` runs the import session and its background work:
 
 - `AppSession`;
 - `PendingImports`, an in-memory map from an import id to the recognised entries;
+- `ImportSession`, when there is a screenshot source: the running import lives for the life of the container, so it survives an Android Activity recreation;
 - the overview month request that a saved import makes.
 
 `App(container)` is the root composable.
 
-- `ImportSession`, when there is a screenshot source: the running import lives for the life of the container, so it survives an Android Activity recreation.
-
-- **Android:** `MyCashbackApplication` creates the container lazily, one per process, so a recreated Activity reuses it. Its screenshot source is `AndroidScreenshotSource(pickerBridge, ocrEngine, contentResolver, screenshotInbox)`; the picker bridge, the OCR engine and the inbox are process-scoped too. `MainActivity` registers its photo-picker launcher with the bridge, calls `enableEdgeToEdge()` and `setContent { App(container) }`. The manifest sets `windowSoftInputMode="adjustResize"` and a DayNight window theme.
+- **Android:** `MyCashbackApplication` creates the container lazily, one per process, so a recreated Activity reuses it. Its screenshot source is `AndroidScreenshotSource(pickerBridge, ocrEngine, contentResolver, screenshotInbox)`; the picker bridge, the OCR engine and the inbox are process-scoped too. A picker result that reaches a restarted process (the system killed it while the picker was open) has no pick waiting for it; the bridge offers it to the inbox, so it is imported as a delivery, without the add flow's prefill. The late result of a pick that was cancelled is dropped. `MainActivity` registers its photo-picker launcher with the bridge, calls `enableEdgeToEdge()` and `setContent { App(container) }`. The manifest sets `windowSoftInputMode="adjustResize"` and a DayNight window theme.
 - **iOS:** `MainViewController()` creates a `PhotoPicker`, builds the container with `createIosAppContainer(picker = picker)` (the real store, `SystemAppClock` and an `IosScreenshotSource`), and attaches the picker to the `ComposeUIViewController`, which presents it.
 
 Building the container does no I/O. The database opens on the first read, on the store dispatcher.
@@ -252,7 +251,7 @@ The navigation root (`AppNavigation`) renders the session's state as dialogs ove
 
 - **Progress:** a modal dialog, "Распознаём скриншот {i} из {n}", with a progress indicator and "Отмена". System back on Android and the iOS back gesture cancel too.
 - **Too many:** "Можно выбрать не больше {limit} скриншотов. Выбрано: {n}." (plural forms), with "Выбрать снова" and "Отмена".
-- **Nothing recognised:** "Ничего не распознано", with "Ввести вручную", which opens the manual editor with the add flow's prefill.
+- **Nothing recognised:** "Ничего не распознано", with "Ввести вручную", which opens the manual editor with the add flow's prefill. The import is consumed when the dialog opens, so the dialog keeps its prefill in saved state and is still shown after an Android Activity recreation.
 - **A failure:** a snackbar: "Не удалось открыть скриншот." for `IMAGE_UNREADABLE`, "Не удалось распознать текст на скриншоте." for `RECOGNITION_FAILED`.
 
 `Finished(Confirm)` opens the confirmation through `navigateFrom`. The outcome is acted on only once the screen on top is resumed again (the picker covers the app, and its result can arrive first), and only then consumed, so an import that finishes during an Android Activity recreation is acted on by the new host. Cancelling or closing a dialog leaves the user on the screen they were on.
@@ -276,7 +275,7 @@ The `:shared` tests run in `./gradlew allTests` (or `./gradlew :shared:allTests`
   The tests build stores with `testStore()` (an in-memory SQLite driver through the public `createCashbackStore(openDriver, dispatcher)`), failing stores with `FailingDriver`, held writes with `HeldDispatcher`, the time with `FakeClock`, and imports with `FakeScreenshotSource`: a queue of pick results and per-screenshot results, each of which can be held on a `CompletableDeferred`, with a record of the `recognise` calls. A Gradle task embeds the real fixtures from `core/fixtures/real/`, the screenshots included (`EmbeddedFixtures.binaries`).
 - **iOS simulator tests** (`shared/src/iosTest`) run inside `iosSimulatorArm64Test`, which `allTests` runs, on a booted simulator (Vision needs one; see [On-device OCR](ocr.md#ios-vision-tests)). The Compose UI tests use `runComposeUiTest` and drive the real `App(container)` with an in-memory store and a fake clock:
   - `AppShellUiTest`: the start screen with text from resources, the banks list and the back arrow, the foreground cleanup, a return to the foreground in a new month (the test `LifecycleOwner` moved to `CREATED` and back to `STARTED`), and midnight noticed while the app stays `STARTED`;
-  - `MainPathsUiTest`: adding a rule by hand from the empty state, search and "Ничего не найдено", deleting a rule on the bank screen, confirming a real-fixture import, an import from the overview hint prefilled with its bank, a delivered import saved over a dirty editor returning to that editor, a confirmation saved while a delivered import opens over it not coming back, the leave confirmation through the back arrow and through a back event dispatched on the host's `NavigationEventDispatcher` (the iOS edge-swipe path), the progress dialog and its cancel, a back gesture cancelling the recognition, the too-many dialog, a fast double click on the add button, a bank row, a rule row and the banks list pushing one screen, and banks named `null` and `50%/#1?` reaching the editor exactly from a hint chip and from the bank screen;
+  - `MainPathsUiTest`: adding a rule by hand from the empty state, search and "Ничего не найдено", deleting a rule on the bank screen, confirming a real-fixture import, an import from the overview hint prefilled with its bank, a delivered import saved over a dirty editor returning to that editor, a confirmation saved while a delivered import opens over it not coming back, the leave confirmation through the back arrow and through a back event dispatched on the host's `NavigationEventDispatcher` (the iOS edge-swipe path), the progress dialog and its cancel, a back gesture cancelling the recognition, the too-many dialog, "nothing recognised" with "Ввести вручную" opening the editor with the hint's bank, an unreadable screenshot's message, a fast double click on the add button, a bank row, a rule row and the banks list pushing one screen, and banks named `null` and `50%/#1?` reaching the editor exactly from a hint chip and from the bank screen;
   - `StoreWiringTest`: the real iOS container factory opens the database lazily and has an `IosScreenshotSource`;
   - the Vision tests (`VisionImportTest`, `VisionBrightnessTest`, `ImageDecodingTest`), described in [On-device OCR](ocr.md#ios-vision-tests).
 
@@ -285,7 +284,10 @@ The `:shared` tests run in `./gradlew allTests` (or `./gradlew :shared:allTests`
   - system back on a dirty editor and on a dirty confirmation (fed through `PendingImports`) shows "Выйти без сохранения?", and on a clean one leaves;
   - a double click on a bank row pushes one screen;
   - banks named `null` and `50%/#1?` reach the editor exactly;
-  - `ActivityScenario` moved to `CREATED` and back to `RESUMED` with the clock in a new month runs the cleanup.
+  - `ActivityScenario` moved to `CREATED` and back to `RESUMED` with the clock in a new month runs the cleanup;
+  - an import that finishes while the Activity is only `STARTED` opens the confirmation only once it is `RESUMED` again;
+  - the "nothing recognised" dialog survives a state save and restore (`StateRestorationTester`), and "Ввести вручную" then opens the editor;
+  - a real back key on the progress dialog cancels the import.
 
   The OCR device tests (`PaddleImportTest`, `AndroidImportFlowTest`, `PickerBridgeTest`, `MemoryReleaseTest` and others) are listed in [On-device OCR](ocr.md#android-device-tests). The Android host runs no Compose UI tests.
 

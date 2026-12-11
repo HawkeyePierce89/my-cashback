@@ -17,11 +17,14 @@ import ws.karmanov.mycashback.ui.importing.ScreenshotInbox
  * the OCR models when the system runs low on memory.
  */
 class MyCashbackApplication : Application() {
-    /** The photo picker; each [MainActivity] registers its launcher with it. */
-    val pickerBridge: ActivityPickerBridge = ActivityPickerBridge()
-
     /** Screenshots delivered from outside the app (the share target adds a producer). */
     val screenshotInbox: ScreenshotInbox = ScreenshotInbox()
+
+    /**
+     * The photo picker; each [MainActivity] registers its launcher with it. A pick that came back
+     * to a restarted process is imported as a delivery.
+     */
+    val pickerBridge: ActivityPickerBridge = ActivityPickerBridge(onUnclaimed = screenshotInbox::offer)
 
     private val engineHolder = lazy { PaddleOcrEngine(AssetOcrModels(assets)) }
 

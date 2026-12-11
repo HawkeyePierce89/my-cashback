@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.withResumed
@@ -110,8 +112,9 @@ sealed interface Route {
 @Composable
 fun AppNavigation(container: AppContainer, navController: NavHostController = rememberNavController()) {
     var rootMessage by remember { mutableStateOf<UiMessage?>(null) }
-    // The import that recognised nothing, for "enter by hand"; null when no dialog.
-    var nothingRecognised by remember { mutableStateOf<NothingRecognised?>(null) }
+    // The import that recognised nothing, for "enter by hand"; null when no dialog. The import is
+    // consumed when the dialog opens, so the dialog is saved to outlive an Activity recreation.
+    var nothingRecognised by rememberSaveable(stateSaver = NothingRecognised.Saver) { mutableStateOf<NothingRecognised?>(null) }
     val importSession = container.importSession
 
     LaunchedEffect(container.session) { container.session.messages.collect { rootMessage = it } }
@@ -121,7 +124,7 @@ fun AppNavigation(container: AppContainer, navController: NavHostController = re
         ImportOutcomeEffect(navController, importSession) { finished, top ->
             when (val outcome = finished.outcome) {
                 is ImportOutcome.Confirm -> navController.navigateFrom(top, Route.ImportConfirmation.of(outcome.importId, finished.prefill))
-                ImportOutcome.NothingRecognised -> nothingRecognised = NothingRecognised(finished.prefill, top)
+                ImportOutcome.NothingRecognised -> nothingRecognised = NothingRecognised.of(finished.prefill, top)
                 is ImportOutcome.Failed -> rootMessage = outcome.message
             }
         }
@@ -131,7 +134,11 @@ fun AppNavigation(container: AppContainer, navController: NavHostController = re
         NothingRecognisedDialog(
             onEnterByHand = {
                 nothingRecognised = null
-                navController.navigateFrom(shown.from, Route.RuleEditor.new(shown.prefill))
+                // The screen it was shown over, if it is still on top (after a recreation the entry
+                // is a new object with the same id).
+                navController.currentBackStackEntry?.takeIf { it.id == shown.fromId }?.let { from ->
+                    navController.navigateFrom(from, Route.RuleEditor.new(shown.prefill))
+                }
             },
             onDismiss = { nothingRecognised = null },
         )
@@ -292,8 +299,24 @@ private fun ImportOutcomeEffect(
     }
 }
 
-/** An import that recognised nothing: its [prefill], and the screen on top when it finished ([from]). */
-private data class NothingRecognised(val prefill: AddPrefill, val from: NavBackStackEntry)
+/**
+ * An import that recognised nothing: the bank name and month (ISO "2026-12") of its prefill, and the
+ * id of the back stack entry on top when it finished ([fromId]).
+ */
+private data class NothingRecognised(val bankName: String?, val month: String?, val fromId: String) {
+    val prefill: AddPrefill get() = AddPrefill(bankName, month?.let(YearMonth::parse))
+
+    companion object {
+        fun of(prefill: AddPrefill, from: NavBackStackEntry) =
+            NothingRecognised(prefill.bankName, prefill.month?.toString(), from.id)
+
+        /** Saves the shown dialog as a list of strings; no dialog saves nothing. */
+        val Saver = Saver<NothingRecognised?, List<String?>>(
+            save = { shown -> shown?.let { listOf(it.fromId, it.bankName, it.month) } },
+            restore = { saved -> NothingRecognised(fromId = saved[0]!!, bankName = saved[1], month = saved[2]) },
+        )
+    }
+}
 
 /**
  * Navigates to [route] only while [entry] is the top of the back stack and resumed, and does nothing

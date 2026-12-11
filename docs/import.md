@@ -65,4 +65,4 @@ Entries keep reading order within a page and page order across pages, and dedupl
 
 - `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/importing/CashbackImportTest.kt` covers the rules above.
 - `ImportFixturesTest.kt` runs every `core/fixtures/imports/*.json` fixture (format in [Parser input](parser-input.md#import-fixtures)).
-- `RealImportTest.kt` runs the real screenshots of both OCR engines through the pipeline and asserts the categories, percents and flags, separately and as one combined import.
+- `RealImportTest.kt` runs the real screenshots of both OCR engines through the pipeline and compares the entries in full with `real/<shot>.import.json` (see [Parser input](parser-input.md#real-import-expectations)), separately and as one combined import. The on-device OCR tests use the same files.

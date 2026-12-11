@@ -32,9 +32,6 @@ data class PixelRect(
     val right: Double,
     val bottom: Double,
 ) {
-    /** Moves the rect down by [dy] pixels, e.g. from a tile's coordinates to the whole image's. */
-    fun offsetY(dy: Double): PixelRect = PixelRect(left, top + dy, right, bottom + dy)
-
     companion object {
         /**
          * The bounding rectangle of a quadrilateral (or any polygon) given as `x0, y0, x1, y1, …`, as

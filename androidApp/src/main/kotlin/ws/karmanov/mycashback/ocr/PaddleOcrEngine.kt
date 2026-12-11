@@ -5,7 +5,6 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.res.AssetManager
 import android.util.Log
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -68,10 +67,7 @@ class AssetOcrModels(private val assets: AssetManager) : OcrModelSource {
  * The sessions are created on the first [recognise] and reused; [release] frees them. Recognitions
  * run one at a time.
  */
-class PaddleOcrEngine(
-    private val models: OcrModelSource,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
-) {
+class PaddleOcrEngine(private val models: OcrModelSource) {
     private val environment: OrtEnvironment by lazy { OrtEnvironment.getEnvironment() }
 
     /** Serialises recognitions, so at most one image and one set of tensors is in memory. */
@@ -108,7 +104,7 @@ class PaddleOcrEngine(
      * that does not load, an ONNX Runtime error) gives [ScreenshotFailure.RECOGNITION_FAILED].
      * Cancellation stops the run between tiles and batches and terminates a model run in progress.
      */
-    suspend fun recognise(open: () -> InputStream): RecognitionResult = withContext(dispatcher) {
+    suspend fun recognise(open: () -> InputStream): RecognitionResult = withContext(Dispatchers.Default) {
         mutex.withLock {
             synchronized(stateLock) { active++ }
             try {
@@ -186,18 +182,18 @@ class PaddleOcrEngine(
     private suspend fun recogniseLines(sessions: Sessions, image: DecodedImage): List<EngineLine> {
         val pixels = BitmapPixels(image.bitmap)
         val context = currentCoroutineContext()
-        val detected = mutableListOf<DetectedLine>()
+        val detected = mutableListOf<PixelRect>()
         for (tile in VerticalTiling.plan(pixels.width, pixels.height)) {
             context.ensureActive()
             val found = terminable { run -> sessions.detector.detect(pixels, tile, run) }
-            detected += found.filter { VerticalTiling.owns(tile, it.rect) }
+            detected += found.filter { VerticalTiling.owns(tile, it) }
         }
-        val ordered = PaddleDetector.sortedForReading(detected) { it.rect }
-        val crops = ordered.map { line ->
-            val left = line.rect.left.roundToInt().coerceIn(0, pixels.width - 1)
-            val top = line.rect.top.roundToInt().coerceIn(0, pixels.height - 1)
-            val right = line.rect.right.roundToInt().coerceIn(left + 1, pixels.width)
-            val bottom = line.rect.bottom.roundToInt().coerceIn(top + 1, pixels.height)
+        val ordered = PaddleDetector.sortedForReading(detected)
+        val crops = ordered.map { rect ->
+            val left = rect.left.roundToInt().coerceIn(0, pixels.width - 1)
+            val top = rect.top.roundToInt().coerceIn(0, pixels.height - 1)
+            val right = rect.right.roundToInt().coerceIn(left + 1, pixels.width)
+            val bottom = rect.bottom.roundToInt().coerceIn(top + 1, pixels.height)
             PaddleRecognizer.crop(pixels, left, top, right - left, bottom - top)
         }
         val texts = terminable { run ->
@@ -207,14 +203,14 @@ class PaddleOcrEngine(
         val scaleY = image.originalHeight.toDouble() / pixels.height
         return ordered.zip(texts)
             .filter { (_, text) -> text.text.isNotBlank() && text.confidence >= TEXT_SCORE }
-            .map { (line, text) ->
+            .map { (rect, text) ->
                 EngineLine(
                     text = text.text,
                     rect = PixelRect(
-                        left = line.rect.left * scaleX,
-                        top = line.rect.top * scaleY,
-                        right = line.rect.right * scaleX,
-                        bottom = line.rect.bottom * scaleY,
+                        left = rect.left * scaleX,
+                        top = rect.top * scaleY,
+                        right = rect.right * scaleX,
+                        bottom = rect.bottom * scaleY,
                     ),
                     confidence = text.confidence,
                 )

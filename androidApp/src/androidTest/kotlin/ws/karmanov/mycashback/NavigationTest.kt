@@ -1,5 +1,6 @@
 package ws.karmanov.mycashback
 
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.AndroidComposeUiTest
@@ -7,6 +8,7 @@ import androidx.compose.ui.test.AndroidComposeUiTestEnvironment
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.StateRestorationTester
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -23,8 +25,12 @@ import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
 import org.junit.Test
@@ -33,15 +39,23 @@ import ws.karmanov.mycashback.data.CashbackStore
 import ws.karmanov.mycashback.ui.App
 import ws.karmanov.mycashback.ui.app.AppContainer
 import ws.karmanov.mycashback.ui.editor.EditorTags
+import ws.karmanov.mycashback.ui.importing.ImportDialogTags
+import ws.karmanov.mycashback.ui.importing.ImportState
 import ws.karmanov.mycashback.ui.importing.ImportTags
+import ws.karmanov.mycashback.ui.importing.PickResult
+import ws.karmanov.mycashback.ui.importing.RecognitionResult
+import ws.karmanov.mycashback.ui.importing.Screenshot
+import ws.karmanov.mycashback.ui.importing.ScreenshotSource
 import ws.karmanov.mycashback.ui.overview.OverviewTags
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
  * Navigation of the real app on the Android emulator (API 26 through
  * `tools/android/connected-api26.sh`): system back on dirty screens, fast double clicks, bank names a
- * raw route would misread, and the foreground hook driven through the Activity lifecycle. Each test
+ * raw route would misread, the screenshot import across the Activity lifecycle and a state restore,
+ * and the foreground hook driven through the Activity lifecycle. Each test
  * runs on an in-memory store with a test clock set to December 11, 2026.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -53,7 +67,7 @@ class NavigationTest {
     private val clock = TestClock(LocalDate(2026, 12, 11))
     private val store: CashbackStore = inMemoryStore()
 
-    private fun container(source: TestScreenshotSource? = null): AppContainer = testContainer(store, clock, source)
+    private fun container(source: ScreenshotSource? = null): AppContainer = testContainer(store, clock, source)
 
     // --- System back on dirty screens ---
 
@@ -116,6 +130,84 @@ class NavigationTest {
         awaitGone(hasText(CONFIRMATION))
         assertEquals(0, count(hasText(LEAVE_TITLE)))
         assertTrue(runBlocking { store.banks().first() }.isEmpty(), "nothing was saved")
+    }
+
+    // --- The screenshot import across the lifecycle ---
+
+    @Test
+    fun aFinishedImportWaitsUntilTheScreenIsResumed() = runAppTest { scenario ->
+        val gate = CompletableDeferred<Unit>()
+        val source = object : ScreenshotSource by TestScreenshotSource(listOf(ocrPage("5% Такси"))) {
+            // The picker answers while the app is paused under it.
+            override suspend fun pickScreenshots(limit: Int): PickResult {
+                gate.await()
+                return PickResult.Picked(listOf(TestScreenshot(ocrPage("5% Такси"))))
+            }
+        }
+        val container = container(source)
+        setContent { App(container) }
+        awaitNode(hasText(EMPTY_OVERVIEW))
+        onNodeWithTag(OverviewTags.ADD).performClick()
+        awaitNode(hasText(FROM_SCREENSHOTS))
+        onNodeWithText(FROM_SCREENSHOTS).performClick()
+
+        // Paused, the Activity has no Compose root the test can query: the session shows that the
+        // finished import is not acted on (it is consumed only after the navigation).
+        scenario.moveToState(Lifecycle.State.STARTED)
+        gate.complete(Unit)
+        runBlocking { withTimeout(TIMEOUT) { container.importSession!!.state.first { it is ImportState.Finished } } }
+        Thread.sleep(500)
+        assertIs<ImportState.Finished>(container.importSession!!.state.value, "not acted on while the overview is paused")
+
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        awaitNode(hasText(CONFIRMATION))
+        waitUntil(timeoutMillis = TIMEOUT) { container.importSession!!.state.value == ImportState.Idle }
+    }
+
+    @Test
+    fun theNothingRecognisedDialogSurvivesAStateRestore() = runAppTest {
+        val container = container(TestScreenshotSource(listOf(ocrPage())))
+        val restoration = StateRestorationTester(this)
+        restoration.setContent { App(container) }
+        awaitNode(hasText(EMPTY_OVERVIEW))
+        onNodeWithTag(OverviewTags.ADD).performClick()
+        awaitNode(hasText(FROM_SCREENSHOTS))
+        onNodeWithText(FROM_SCREENSHOTS).performClick()
+        awaitNode(hasText(NOTHING_RECOGNISED))
+        waitUntil(timeoutMillis = TIMEOUT) { container.importSession!!.state.value == ImportState.Idle }
+
+        // The import is consumed: only the saved state brings the dialog back.
+        restoration.emulateSaveAndRestore()
+        awaitNode(hasText(NOTHING_RECOGNISED))
+        onNodeWithText(ENTER_BY_HAND).performClick()
+        awaitNode(hasText(NEW_RULE))
+        awaitGone(hasText(NOTHING_RECOGNISED))
+    }
+
+    @Test
+    fun systemBackOnTheProgressCancelsTheImport() = runAppTest {
+        val recognising = CompletableDeferred<Unit>()
+        val source = object : ScreenshotSource by TestScreenshotSource(listOf(ocrPage("5% Такси"))) {
+            override suspend fun recognise(screenshot: Screenshot): RecognitionResult {
+                recognising.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val container = container(source)
+        setContent { App(container) }
+        awaitNode(hasText(EMPTY_OVERVIEW))
+        onNodeWithTag(OverviewTags.ADD).performClick()
+        awaitNode(hasText(FROM_SCREENSHOTS))
+        onNodeWithText(FROM_SCREENSHOTS).performClick()
+        awaitNode(hasTestTag(ImportDialogTags.PROGRESS))
+        runBlocking { withTimeout(TIMEOUT) { recognising.await() } }
+
+        // A real back key, which goes to the focused window: the dialog's.
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        awaitGone(hasTestTag(ImportDialogTags.PROGRESS))
+        waitUntil(timeoutMillis = TIMEOUT) { container.importSession!!.state.value == ImportState.Idle }
+        awaitNode(hasText(EMPTY_OVERVIEW))
+        assertEquals(0, count(hasText(CONFIRMATION)))
     }
 
     // --- Fast double clicks ---
@@ -199,8 +291,8 @@ class NavigationTest {
     private fun AndroidComposeUiTest<ComponentActivity>.openConfirmation() {
         awaitNode(hasText(EMPTY_OVERVIEW))
         onNodeWithTag(OverviewTags.ADD).performClick()
-        awaitNode(hasText("Из скриншотов"))
-        onNodeWithText("Из скриншотов").performClick()
+        awaitNode(hasText(FROM_SCREENSHOTS))
+        onNodeWithText(FROM_SCREENSHOTS).performClick()
         awaitNode(hasText(CONFIRMATION))
         awaitNode(hasTestTag(ImportTags.check(0)))
     }
@@ -221,6 +313,9 @@ class NavigationTest {
         const val EMPTY_OVERVIEW = "Пока нет ни одной категории кешбэка"
         const val NEW_RULE = "Новое правило"
         const val CONFIRMATION = "Проверьте категории"
+        const val FROM_SCREENSHOTS = "Из скриншотов"
+        const val NOTHING_RECOGNISED = "Ничего не распознано"
+        const val ENTER_BY_HAND = "Ввести вручную"
         const val LEAVE_TITLE = "Выйти без сохранения?"
         const val BACK = "Назад"
         const val TAXI_ROW = "Такси, Альфа, 5%"

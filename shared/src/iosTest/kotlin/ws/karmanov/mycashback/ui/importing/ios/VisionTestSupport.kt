@@ -26,6 +26,8 @@ import platform.CoreGraphics.CGContextDrawImage
 import platform.CoreGraphics.CGContextRef
 import platform.CoreGraphics.CGContextRelease
 import platform.CoreGraphics.CGContextRotateCTM
+import platform.CoreGraphics.CGContextSetInterpolationQuality
+import platform.CoreGraphics.kCGInterpolationHigh
 import platform.CoreGraphics.CGContextTranslateCTM
 import platform.CoreGraphics.CGImageAlphaInfo
 import platform.CoreGraphics.CGImageRef
@@ -176,5 +178,23 @@ fun stackedPng(bytes: ByteArray, copies: Int): NSData {
         return encode(stacked, "public.png")
     } finally {
         CGImageRelease(stacked)
+    }
+}
+
+/** The screenshot [bytes] scaled [factor] times on each side, as a lossless PNG. */
+@OptIn(ExperimentalForeignApi::class)
+fun scaledPng(bytes: ByteArray, factor: Int): NSData {
+    val single = decodeForTest(bytes)
+    val w = single.width * factor
+    val h = single.height * factor
+    val scaled = drawImage(w, h) { context ->
+        CGContextSetInterpolationQuality(context, kCGInterpolationHigh)
+        CGContextDrawImage(context, CGRectMake(0.0, 0.0, w.toDouble(), h.toDouble()), single.image)
+    }
+    single.release()
+    try {
+        return encode(scaled, "public.png")
+    } finally {
+        CGImageRelease(scaled)
     }
 }

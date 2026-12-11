@@ -30,8 +30,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * The process-scoped [ActivityPickerBridge]: a pick survives the Activity's recreation, an empty
- * result is a cancel, and [MainActivity] attaches its launcher for its lifetime.
+ * The process-scoped [ActivityPickerBridge]: a pick survives the Activity's recreation, a result that
+ * reaches a restarted process is handed on, an empty result is a cancel, and [MainActivity] attaches
+ * its launcher for its lifetime.
  *
  * A recreation is reproduced with the result registry an Activity uses: the old registry saves its
  * state and is unregistered, a new one restores it and the contract is registered again under the
@@ -88,10 +89,7 @@ class PickerBridgeTest {
         assertTrue(onMain { bridge.isAttached })
 
         val picked = listOf(Uri.parse("content://media/picker/0/1"), Uri.parse("content://media/picker/0/2"))
-        val data = Intent().apply {
-            clipData = ClipData.newRawUri(null, picked[0]).apply { addItem(ClipData.Item(picked[1])) }
-        }
-        assertTrue(onMain { second.dispatchResult(requestCode, Activity.RESULT_OK, data) }, "the new registry knows the request")
+        assertTrue(onMain { second.dispatchResult(requestCode, Activity.RESULT_OK, pickedIntent(picked)) }, "the new registry knows the request")
 
         val result = assertIs<PickResult.Picked>(withTimeout(5_000) { pick.await() })
         assertEquals(picked.map(::UriScreenshot), result.screenshots)
@@ -133,6 +131,82 @@ class PickerBridgeTest {
         assertTrue(old.launched.isEmpty())
         onMain { new.dispatchResult(requestCode, Activity.RESULT_OK, Intent()) }
         assertEquals(PickResult.Cancelled, withTimeout(5_000) { pick.await() }, "an empty result")
+    }
+
+    private fun pickedIntent(uris: List<Uri>) = Intent().apply {
+        clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+    }
+
+    @Test
+    fun aResultReachingARestartedProcessIsHandedOn() = runBlocking {
+        // The process that opened the picker.
+        val before = ActivityPickerBridge()
+        val first = RecordingRegistry()
+        onMain { first.registerPicker(before) }
+        val pick = async { before.pick(MAX_SCREENSHOTS) }
+        val requestCode = awaitLaunch(first)
+        val state = Bundle()
+        onMain { first.onSaveInstanceState(state) }
+        pick.cancel()
+
+        // The process was killed and started again: a new bridge, a restored registry.
+        val unclaimed = mutableListOf<List<UriScreenshot>>()
+        val after = ActivityPickerBridge(onUnclaimed = { unclaimed += it })
+        val second = RecordingRegistry()
+        onMain {
+            second.onRestoreInstanceState(state)
+            second.registerPicker(after)
+        }
+        val picked = listOf(Uri.parse("content://media/picker/0/1"), Uri.parse("content://media/picker/0/2"))
+        assertTrue(onMain { second.dispatchResult(requestCode, Activity.RESULT_OK, pickedIntent(picked)) })
+
+        assertEquals(listOf(picked.map(::UriScreenshot)), onMain { unclaimed.toList() })
+        assertFalse(onMain { after.isPicking })
+    }
+
+    @Test
+    fun anEmptyUnclaimedResultIsDropped() {
+        val unclaimed = mutableListOf<List<UriScreenshot>>()
+        val bridge = ActivityPickerBridge(onUnclaimed = { unclaimed += it })
+        onMain { bridge.deliver(emptyList()) }
+        assertTrue(unclaimed.isEmpty())
+    }
+
+    @Test
+    fun theLateResultOfACancelledPickIsDropped() = runBlocking {
+        val unclaimed = mutableListOf<List<UriScreenshot>>()
+        val bridge = ActivityPickerBridge(onUnclaimed = { unclaimed += it })
+        val registry = RecordingRegistry()
+        onMain { registry.registerPicker(bridge) }
+
+        val pick = async { bridge.pick(MAX_SCREENSHOTS) }
+        val requestCode = awaitLaunch(registry)
+        pick.cancel()
+        pick.join()
+        assertFalse(onMain { bridge.isPicking }, "a cancelled caller forgets its pick")
+
+        val picked = listOf(Uri.parse("content://media/picker/0/1"))
+        onMain { registry.dispatchResult(requestCode, Activity.RESULT_OK, pickedIntent(picked)) }
+        assertTrue(onMain { unclaimed.isEmpty() }, "the late result is neither imported nor kept")
+    }
+
+    @Test
+    fun aSecondPickGivesUpTheWaitingOne() = runBlocking {
+        val bridge = ActivityPickerBridge()
+        val registry = RecordingRegistry()
+        onMain { registry.registerPicker(bridge) }
+
+        val first = async { bridge.pick(MAX_SCREENSHOTS) }
+        awaitLaunch(registry)
+        val second = async { bridge.pick(MAX_SCREENSHOTS) }
+        assertEquals(PickResult.Cancelled, withTimeout(5_000) { first.await() })
+        withTimeout(5_000) { while (onMain { registry.launched.size } < 2) delay(10) }
+        val requestCode = onMain { registry.launched.last() }
+
+        val picked = listOf(Uri.parse("content://media/picker/0/3"))
+        onMain { registry.dispatchResult(requestCode, Activity.RESULT_OK, pickedIntent(picked)) }
+        val result = assertIs<PickResult.Picked>(withTimeout(5_000) { second.await() })
+        assertEquals(picked.map(::UriScreenshot), result.screenshots)
     }
 
     @Test

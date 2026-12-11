@@ -202,6 +202,18 @@ internal fun stackedScreenshot(shot: String, copies: Int): File {
     return file
 }
 
+/** [shot] scaled up [factor] times (filtered), written losslessly as PNG to the cache dir. */
+internal fun scaledScreenshot(shot: String, factor: Int): File {
+    val bytes = realScreenshot(shot)
+    val single = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    val scaled = Bitmap.createScaledBitmap(single, single.width * factor, single.height * factor, true)
+    val file = cacheFile("$shot-scaled$factor.png")
+    file.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    single.recycle()
+    scaled.recycle()
+    return file
+}
+
 /** Runs [block] and logs how long it took. */
 internal inline fun <T> timed(label: String, block: () -> T): T {
     val start = System.nanoTime()

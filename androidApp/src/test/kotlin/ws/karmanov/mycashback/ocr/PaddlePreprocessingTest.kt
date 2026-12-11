@@ -38,7 +38,7 @@ class PaddlePreprocessingTest {
             PixelRect(10.0, 10.0, 60.0, 20.0),
             PixelRect(5.0, 70.0, 60.0, 80.0), // 15 px lower: the next line
         )
-        val ordered = PaddleDetector.sortedForReading(boxes) { it }
+        val ordered = PaddleDetector.sortedForReading(boxes)
         assertEquals(listOf(boxes[2], boxes[1], boxes[0], boxes[3]), ordered)
     }
 

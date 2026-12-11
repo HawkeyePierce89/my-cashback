@@ -43,7 +43,7 @@ class RouteTextTest {
     fun malformedValuesDecodeToNull() {
         assertNull(RouteText.decode("a"))
         assertNull(RouteText.decode("zz"))
-        assertNull(RouteText.decode("6E"))
+        assertNull(RouteText.decode("6g"))
     }
 
     @Test

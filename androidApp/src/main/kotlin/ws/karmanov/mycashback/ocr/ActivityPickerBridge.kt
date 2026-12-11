@@ -29,15 +29,24 @@ interface ScreenshotPicker {
  * while the picker is open (a rotation, a theme change), the new Activity registers the contract
  * under the same key, the result registry hands it the result, and it completes the same pick.
  *
+ * When the process was killed while the picker was open, the restored Activity gets the result but no
+ * pick waits for it any more: the bridge hands such a result to [onUnclaimed] (the app's screenshot
+ * inbox), so the picked screenshots are still imported.
+ *
  * The contract is [PickMultipleVisualMedia] with [MAX_SCREENSHOTS]: the Android photo picker (API 33
  * and later, or the Google Play services backport on API 26–29, see the manifest) enforces it. The
  * `ACTION_OPEN_DOCUMENT` fallback ignores it; the import session checks the count anyway.
  *
  * Used from the main thread only.
  */
-class ActivityPickerBridge : ScreenshotPicker {
+class ActivityPickerBridge(
+    private val onUnclaimed: (List<UriScreenshot>) -> Unit = {},
+) : ScreenshotPicker {
     private var launcher: ActivityResultLauncher<PickVisualMediaRequest>? = null
     private var pending: CompletableDeferred<List<Uri>>? = null
+
+    /** Whether this process launched a picker whose result has not come back yet. */
+    private var launched = false
 
     /** The picker contract the Activity registers. */
     val contract: PickMultipleVisualMedia get() = PickMultipleVisualMedia(MAX_SCREENSHOTS)
@@ -75,11 +84,21 @@ class ActivityPickerBridge : ScreenshotPicker {
         if (this.launcher === launcher) this.launcher = null
     }
 
-    /** The picker's result: completes the waiting [pick]. A result nobody waits for is dropped. */
+    /**
+     * The picker's result: completes the waiting [pick]. The late result of a pick its caller gave up
+     * is dropped. A result this process never launched a picker for (it was restarted while the
+     * picker was open) goes to [onUnclaimed], unless it is empty.
+     */
     @MainThread
     fun deliver(uris: List<Uri>) {
-        pending?.complete(uris)
+        val waiting = pending
+        val wasLaunched = launched
         pending = null
+        launched = false
+        when {
+            waiting != null -> waiting.complete(uris)
+            !wasLaunched && uris.isNotEmpty() -> onUnclaimed(uris.map(::UriScreenshot))
+        }
     }
 
     /**
@@ -96,6 +115,7 @@ class ActivityPickerBridge : ScreenshotPicker {
         pending = result
         try {
             launcher.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+            launched = true
             val uris = result.await()
             if (uris.isEmpty()) PickResult.Cancelled else PickResult.Picked(uris.map(::UriScreenshot))
         } finally {

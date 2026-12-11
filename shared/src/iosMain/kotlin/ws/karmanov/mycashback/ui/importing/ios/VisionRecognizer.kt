@@ -10,6 +10,7 @@ import kotlinx.cinterop.useContents
 import kotlinx.cinterop.value
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -60,7 +61,9 @@ internal class VisionRecognizer(private val usesLanguageCorrection: Boolean = fa
      * gives [ScreenshotFailure.RECOGNITION_FAILED]. Cancelling the caller cancels the running request.
      */
     suspend fun recognise(data: NSData): RecognitionResult {
-        val decoded = withContext(Dispatchers.Default) { ImageDecoding.decode(data) }
+        // Not cancellable: a cancelled withContext would drop the decoded image unreleased (a CGImage
+        // Kotlin never frees). page() checks for cancellation before each tile, inside the finally.
+        val decoded = withContext(NonCancellable + Dispatchers.Default) { ImageDecoding.decode(data) }
             ?: return RecognitionResult.Failed(ScreenshotFailure.IMAGE_UNREADABLE)
         return try {
             RecognitionResult.Page(page(decoded))

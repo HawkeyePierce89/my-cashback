@@ -448,8 +448,8 @@ class ImportConfirmationHolderTest {
         fun pct(value: String) = Percent.parse(value)!!
         assertEquals(
             mapOf(
-                taxi2 to DuplicateMarker(taxi1, pct("5"), upTo = false),
-                cafe to DuplicateMarker(rest, pct("7"), upTo = true),
+                taxi2 to DuplicateMarker(pct("5"), upTo = false),
+                cafe to DuplicateMarker(pct("7"), upTo = true),
             ),
             f.state.duplicates,
         )
@@ -459,9 +459,9 @@ class ImportConfirmationHolderTest {
         runCurrent()
         assertEquals(
             mapOf(
-                taxi1 to DuplicateMarker(taxi3, pct("9"), upTo = false),
-                taxi2 to DuplicateMarker(taxi3, pct("9"), upTo = false),
-                cafe to DuplicateMarker(rest, pct("7"), upTo = true),
+                taxi1 to DuplicateMarker(pct("9"), upTo = false),
+                taxi2 to DuplicateMarker(pct("9"), upTo = false),
+                cafe to DuplicateMarker(pct("7"), upTo = true),
             ),
             f.state.duplicates,
         )
@@ -472,8 +472,8 @@ class ImportConfirmationHolderTest {
         runCurrent()
         assertEquals(
             mapOf(
-                taxi1 to DuplicateMarker(taxi2, pct("12"), upTo = true),
-                taxi3 to DuplicateMarker(taxi2, pct("12"), upTo = true),
+                taxi1 to DuplicateMarker(pct("12"), upTo = true),
+                taxi3 to DuplicateMarker(pct("12"), upTo = true),
             ),
             f.state.duplicates,
         )
@@ -485,7 +485,7 @@ class ImportConfirmationHolderTest {
         assertEquals(emptyMap(), f.state.duplicates)
         f.holder.onRowPercentChange(taxi1, "9")
         runCurrent()
-        assertEquals(mapOf(taxi3 to DuplicateMarker(taxi1, pct("9"), upTo = false)), f.state.duplicates)
+        assertEquals(mapOf(taxi3 to DuplicateMarker(pct("9"), upTo = false)), f.state.duplicates)
 
         // The save keeps exactly the unmarked rows.
         f.holder.onBankChange("Альфа")
@@ -615,6 +615,30 @@ class ImportConfirmationHolderTest {
         f.holder.messageShown()
         runCurrent()
         assertNull(f.state.message)
+    }
+
+    @Test
+    fun aStorageFailureDuringTheWriteIsAMessage() = runTest {
+        val driver = FailingDriver(inMemoryDriver())
+        val store = testStore(openDriver = { driver })
+        store.saveRule("Альфа", december)
+        val f = confirmation(store)
+        f.holder.onBankChange("Альфа")
+        runCurrent()
+        f.holder.save()
+        runCurrent()
+        assertNotNull(f.state.replaceConfirmation)
+
+        // The question was answered; the write itself fails.
+        driver.failing = true
+        f.holder.confirmReplace()
+        runCurrent()
+
+        assertEquals(UiMessage.StorageFailure, f.state.message)
+        assertFalse(f.state.saving, "the screen takes input again")
+        assertNull(f.state.replaceConfirmation)
+        assertTrue(f.events.isEmpty())
+        assertNotNull(f.pending[f.importId])
     }
 
     @Test

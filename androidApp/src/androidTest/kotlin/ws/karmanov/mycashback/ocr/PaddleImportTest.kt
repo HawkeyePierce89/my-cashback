@@ -122,6 +122,27 @@ class PaddleImportTest {
     }
 
     @Test
+    fun aScreenshotOverThePixelLimitIsSampledAndMappedBack() = runBlocking {
+        val shot = "rows-selectable"
+        val engine = bundledEngine()
+        val single = engine.page(realScreenshot(shot))
+        // 2391 × 3840 = 9.2 MP, over ImageDecoding.MAX_PIXELS: decoded at half size (1196 × 1920).
+        val file = scaledScreenshot(shot, 3)
+        val large = timed("recognise $shot × 3 in size (2391 × 3840)") { engine.page(file) }
+        engine.release()
+        assertEquals(797 * 3 to 1280 * 3, large.imageWidth to large.imageHeight, "the original size")
+        Log.i(OCR_TAG, "$shot × 3 in size raw lines:\n${describe(large)}")
+
+        // The boxes, normalised to the page, are where the single run has them.
+        val problems = single.lines.mapNotNull { line ->
+            val matches = large.lines.count { iou(it.box, line.box) >= MIN_IOU }
+            if (matches == 1) null else "\"${line.text}\": $matches boxes with IoU ≥ $MIN_IOU"
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+        assertMatchesExpected(shot, CashbackImport.entries(listOf(large)), large, where = "$shot × 3 in size")
+    }
+
+    @Test
     fun randomBytesAreUnreadable() = runBlocking {
         val engine = bundledEngine()
         val bytes = Random(42).nextBytes(4096)
@@ -145,6 +166,29 @@ class PaddleImportTest {
         assertEquals(RecognitionResult.Failed(ScreenshotFailure.RECOGNITION_FAILED), engine.recogniseBytes(realScreenshot("rows-dark")))
         assertEquals(0, engine.sessionsCreated)
         assertTrue(!engine.isLoaded)
+    }
+
+    @Test
+    fun aCorruptOrUnlabelledRecognizerFailsTheRecognition() = runBlocking {
+        val bundled = AssetOcrModels(InstrumentationRegistry.getInstrumentation().targetContext.assets)
+        val garbage = Random(11).nextBytes(64 * 1024)
+        val recognizers = mapOf<String, () -> ByteBuffer>(
+            "a corrupt recognizer" to { ByteBuffer.allocateDirect(garbage.size).put(garbage).also { it.flip() } },
+            // A valid model without the character list in its metadata.
+            "a recognizer without characters" to { bundled.detector() },
+        )
+        for ((label, recognizer) in recognizers) {
+            val engine = PaddleOcrEngine(
+                object : OcrModelSource {
+                    override fun detector(): ByteBuffer = bundled.detector()
+
+                    override fun recognizer(): ByteBuffer = recognizer()
+                },
+            )
+            assertEquals(RecognitionResult.Failed(ScreenshotFailure.RECOGNITION_FAILED), engine.recogniseBytes(realScreenshot("rows-dark")), label)
+            assertEquals(0, engine.sessionsCreated, label)
+            assertTrue(!engine.isLoaded, label)
+        }
     }
 
     private suspend fun PaddleOcrEngine.recogniseBytes(bytes: ByteArray) = recognise { ByteArrayInputStream(bytes) }

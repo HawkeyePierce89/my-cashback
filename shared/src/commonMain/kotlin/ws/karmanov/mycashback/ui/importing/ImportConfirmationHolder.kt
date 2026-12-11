@@ -103,11 +103,10 @@ data class ImportRow(
  * A checked row that a save drops as a duplicate: another checked row has the same category
  * identity and wins (the higher percent, the first row on a tie; see [importDuplicates]).
  *
- * @property keptRowId the row saved in its place.
  * @property percent the kept row's percent.
  * @property upTo the kept row's "up to".
  */
-data class DuplicateMarker(val keptRowId: Long, val percent: Percent, val upTo: Boolean)
+data class DuplicateMarker(val percent: Percent, val upTo: Boolean)
 
 /**
  * The question asked before a save that replaces rules: the bank [bankName] already has [count]
@@ -485,13 +484,13 @@ class ImportConfirmationHolder(
     }
 }
 
-/** The checked [rows] a save drops as duplicates, by row id, each with the row kept in its place. */
+/** The checked [rows] a save drops as duplicates, by row id, each with the kept row's percent and "up to". */
 internal fun duplicatesOf(rows: List<ImportRow>): Map<Long, DuplicateMarker> {
     val checked = rows.filter { it.checked }
     val entries = checked.map { it.toConfirmedEntry() }
     return importDuplicates(entries).entries.associate { (dropped, kept) ->
         val entry = checkNotNull(entries[kept])
-        checked[dropped].id to DuplicateMarker(checked[kept].id, entry.percent, entry.upTo)
+        checked[dropped].id to DuplicateMarker(entry.percent, entry.upTo)
     }
 }
 

@@ -29,11 +29,6 @@ class OcrPageBuilderTest {
     }
 
     @Test
-    fun offsetMovesARectDown() {
-        assertEquals(PixelRect(1.0, 102.0, 3.0, 104.0), PixelRect(1.0, 2.0, 3.0, 4.0).offsetY(100.0))
-    }
-
-    @Test
     fun boxesAreNormalisedByTheImageSize() {
         val page = OcrPageBuilder.build(1000, 2000, listOf(line("5% Такси", 100.0, 200.0, 500.0, 260.0)), null)
         assertEquals(1000, page.imageWidth)
