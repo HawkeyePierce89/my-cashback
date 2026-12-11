@@ -17,8 +17,10 @@ internal data class Continuation(val segments: List<Segment>, val regionOf: List
 /**
  * Joins names wrapped onto two or three lines (parser step 4).
  *
- * A fragment is a [SegmentKind.NameCandidate] or a [SegmentKind.Entry]; bare percentages and noise never
- * take part. An upper and a lower fragment link when all of these hold:
+ * A fragment is a [SegmentKind.NameCandidate], a [SegmentKind.Entry] or a [SegmentKind.WordTail]; bare
+ * percentages and noise never take part. A word tail is only ever the lower fragment of a link whose upper
+ * fragment ends with a line-break hyphen ("Апте-" / "ки"), and is dropped when it links to nothing.
+ * An upper and a lower fragment link when all of these hold:
  * - the lower one is below the upper one, with a vertical gap in `[0, MAX_CONTINUATION_GAP_SHARE × larger height]`;
  * - the larger height is at most [MAX_CONTINUATION_HEIGHT_RATIO] times the smaller one;
  * - their left edges or horizontal centres differ by at most [MAX_CONTINUATION_ALIGN_SHARE] × the larger
@@ -26,7 +28,9 @@ internal data class Continuation(val segments: List<Segment>, val regionOf: List
  * - their brightness differs by at most [MAX_CONTINUATION_BRIGHTNESS_DIFF] when both have one;
  * - both are in the same column region, which is not negative;
  * - the first word of the lower one would not have fitted on the upper line (the lower one is not wider
- *   than the upper one plus that word), which tells a subtitle under a row from a wrapped name.
+ *   than the upper one plus that word), which tells a subtitle under a row from a wrapped name; the lower
+ *   one is measured by its extracted name alone, the upper one by all of its text, or by its
+ *   [SegmentKind.Entry.nameRect] when the lower one aligns only with that slice.
  *
  * Links are taken greedily by the smallest gap, then the smallest alignment offset, then segment order,
  * as long as each fragment has at most one fragment above and one below, a chain has at most
@@ -88,6 +92,7 @@ internal object NameContinuation {
         for (i in segments.indices) {
             when {
                 previous[i] >= 0 -> continue
+                segments[i].kind is SegmentKind.WordTail -> continue
                 next[i] < 0 -> merged += segments[i]
                 else -> merged += join(chainFrom(i, next).map { segments[it] })
             }
@@ -131,13 +136,16 @@ internal object NameContinuation {
     private fun link(segments: List<Segment>, upper: Int, lower: Int): Link? {
         val a = segments[upper]
         val b = segments[lower]
+        if (a.kind is SegmentKind.WordTail) return null
+        if (b.kind is SegmentKind.WordTail && !endsWithHyphen(a.kind)) return null
         val larger = max(a.rect.height, b.rect.height)
         if (larger > MAX_CONTINUATION_HEIGHT_RATIO * min(a.rect.height, b.rect.height) + EPSILON) return null
         val gap = b.rect.top - a.rect.bottom
         if (gap < -EPSILON || gap > MAX_CONTINUATION_GAP_SHARE * larger + EPSILON) return null
-        val offset = alignmentOffset(a, b)
-        if (offset > MAX_CONTINUATION_ALIGN_SHARE * larger + EPSILON) return null
-        if (firstWordWouldFit(a, b)) return null
+        val limit = MAX_CONTINUATION_ALIGN_SHARE * larger + EPSILON
+        val offset = alignmentOffset(measuringRects(a), measuringRects(b))
+        if (offset > limit) return null
+        if (firstWordWouldFit(a, b, limit)) return null
         val brightnessA = a.brightness
         val brightnessB = b.brightness
         if (brightnessA != null && brightnessB != null && abs(brightnessA - brightnessB) > MAX_CONTINUATION_BRIGHTNESS_DIFF + EPSILON) {
@@ -149,22 +157,36 @@ internal object NameContinuation {
     /**
      * Whether the first word of [lower] would have fitted on the line of [upper]: the lower line is wider than
      * the upper line plus that word, so the text box was wide enough and the lower line is not a wrap but a
-     * separate line, such as a subtitle under a list row ("Все покупки" / "По кредитной карте"). The word's
-     * width is estimated from its share of the lower line's characters.
+     * separate line, such as a subtitle under a list row ("Все покупки" / "По кредитной карте").
+     *
+     * Each line is measured by what it shares with the other one's text box. The lower line is measured by its
+     * extracted name alone, at its line's average character width: a percentage or a qualifier that
+     * classification removed ("5% и ТВ", "интернет до 3000 ₽") was set beside the name, so it neither widens
+     * the line nor is its first word. The upper line is measured by everything on it, because a wrap happens
+     * after all of it, percentage included ("до 5% Связь, интернет" / "и телевидение"); only when the lower line
+     * aligns with an upper Entry's [SegmentKind.Entry.nameRect] and not with its whole box does the percentage
+     * stand outside the shared text box, and the upper line is measured by that slice.
      */
-    private fun firstWordWouldFit(upper: Segment, lower: Segment): Boolean {
-        val text = lower.text
-        val firstWord = text.indexOfFirst { it.isWhitespace() }
+    private fun firstWordWouldFit(upper: Segment, lower: Segment, limit: Double): Boolean {
+        val name = fragmentName(lower.kind)
+        val firstWord = name.indexOfFirst { it.isWhitespace() }
         if (firstWord < 0) return false
-        val firstWordWidth = lower.rect.width * firstWord / text.length
-        return upper.rect.width + firstWordWidth < lower.rect.width - EPSILON
+        val lowerWidth = lower.rect.width * name.length / lower.text.length
+        val firstWordWidth = lowerWidth * firstWord / name.length
+        val upperKind = upper.kind
+        val upperWidth = if (upperKind is SegmentKind.Entry && alignmentOffset(listOf(upper.rect), measuringRects(lower)) > limit) {
+            upperKind.nameRect.width
+        } else {
+            upper.rect.width
+        }
+        return upperWidth + firstWordWidth < lowerWidth - EPSILON
     }
 
-    /** The smallest left-edge or centre difference between any measuring box of [a] and of [b]. */
-    private fun alignmentOffset(a: Segment, b: Segment): Double {
+    /** The smallest left-edge or centre difference between any box of [a] and any box of [b]. */
+    private fun alignmentOffset(a: List<Rect>, b: List<Rect>): Double {
         var best = Double.POSITIVE_INFINITY
-        for (x in measuringRects(a)) {
-            for (y in measuringRects(b)) {
+        for (x in a) {
+            for (y in b) {
                 best = minOf(best, abs(x.left - y.left), abs((x.left + x.right) - (y.left + y.right)) / 2)
             }
         }
@@ -176,7 +198,16 @@ internal object NameContinuation {
         return if (kind is SegmentKind.Entry) listOf(segment.rect, kind.nameRect) else listOf(segment.rect)
     }
 
-    private fun isFragment(kind: SegmentKind) = kind is SegmentKind.NameCandidate || kind is SegmentKind.Entry
+    /** The extracted name of a fragment's [kind]. */
+    private fun fragmentName(kind: SegmentKind): String = when (kind) {
+        is SegmentKind.Entry -> kind.name
+        is SegmentKind.NameCandidate -> kind.name
+        is SegmentKind.WordTail -> kind.name
+        else -> error("not a fragment: $kind")
+    }
+
+    private fun isFragment(kind: SegmentKind) =
+        kind is SegmentKind.NameCandidate || kind is SegmentKind.Entry || kind is SegmentKind.WordTail
 
     private fun head(index: Int, previous: IntArray): Int {
         var current = index
@@ -200,12 +231,11 @@ internal object NameContinuation {
         for (segment in chain) {
             val kind = segment.kind
             val fragmentNameRect: Rect
+            names += fragmentName(kind)
             if (kind is SegmentKind.Entry) {
                 percentKind = kind
-                names += kind.name
                 fragmentNameRect = kind.nameRect
             } else {
-                names += (kind as SegmentKind.NameCandidate).name
                 fragmentNameRect = segment.rect
             }
             hyphenAfter += endsWithHyphen(kind)

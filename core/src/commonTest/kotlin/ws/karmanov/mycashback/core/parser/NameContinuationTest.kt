@@ -69,6 +69,35 @@ class NameContinuationTest {
     }
 
     @Test
+    fun lowerEntryIsMeasuredByItsNameNotByItsPercentage() {
+        // Measured as a whole line, "5%" would be the first word and would have fitted after "Связь,";
+        // measured by its name part, "интернет" (about 170 of its 276 px) would not have.
+        assertEquals(listOf("Связь, интернет и ТВ" to "5"), parsed(pxLine("Связь,", 40, 100, 160, 140), pxLine("5% интернет и ТВ", 40, 145, 380, 185)))
+    }
+
+    @Test
+    fun upperEntryIsMeasuredByItsNameWhenTheLowerLineAlignsOnlyWithTheName() {
+        // The caption starts under "Все", not under "2%", so the percentage is outside its text box: "Все покупки"
+        // (about 228 px) plus "По" (about 33 px) is narrower than the 300 px caption, while the whole row is not.
+        val names = mergedNames(pxLine("2% Все покупки", 40, 100, 330, 134), pxLine("По кредитной карте", 102, 140, 402, 168))
+        assertEquals(listOf("Все покупки", "По кредитной карте"), names)
+    }
+
+    @Test
+    fun upperEntryIsMeasuredWholeWhenTheLowerLineStartsUnderItsPercentage() {
+        // The same caption under "2%": the percentage takes room on the upper line, and "По" would not have fitted.
+        val names = mergedNames(pxLine("2% Все покупки", 40, 100, 330, 134), pxLine("По кредитной карте", 40, 140, 340, 168))
+        assertEquals(listOf("Все покупки По кредитной карте"), names)
+    }
+
+    @Test
+    fun lowerCandidateIsMeasuredByItsNameNotByItsQualifier() {
+        // Measured as a whole line, "интернет" (about 151 of its 340 px) would have fitted after "Связь и";
+        // the limit is no part of the name, and a one-word name never fits.
+        assertEquals(listOf("Связь и интернет"), mergedNames(pxLine("Связь и", 40, 100, 160, 140), pxLine("интернет до 3000 ₽", 40, 145, 380, 185)))
+    }
+
+    @Test
     fun overlappingBoxesDoNotJoin() {
         assertEquals(separate, mergedNames(upper, pxLine("и телевидение", 40, 130, 360, 170)))
     }
@@ -251,6 +280,25 @@ class NameContinuationTest {
     @Test
     fun unicodeHyphenIsDroppedWhenJoining() {
         assertEquals(listOf("Развлечения" to "5"), parsed(pxLine("Развле‐ 5%", 40, 100, 300, 140), pxLine("чения", 40, 145, 200, 185)))
+    }
+
+    @Test
+    fun shortWordTailJoinsUnderAHyphen() {
+        assertEquals(listOf("Аптеки" to "3"), parsed(pxLine("Апте-", 40, 100, 200, 140), pxLine("ки", 40, 145, 100, 185), pxLine("3%", 40, 200, 100, 240)))
+        assertEquals(listOf("Супермаркеты" to "5"), parsed(pxLine("5% Супермарке-", 40, 100, 400, 140), pxLine("ты", 118, 145, 180, 185)))
+    }
+
+    @Test
+    fun wordTailWithoutAHyphenAboveIsDropped() {
+        val segments = merged(upper, pxLine("ки", 40, 145, 100, 185))
+        assertEquals(listOf("Связь, интернет"), segments.map { (it.kind as SegmentKind.NameCandidate).name })
+        assertEquals(listOf("Аптеки" to "3"), parsed(pxLine("Аптеки 3%", 40, 100, 300, 140), pxLine("ки", 40, 145, 100, 185)))
+    }
+
+    @Test
+    fun wordTailNeverStartsAChain() {
+        val segments = merged(pxLine("Апте-", 40, 100, 200, 140), pxLine("ки", 40, 145, 100, 185), pxLine("ты", 40, 190, 100, 230))
+        assertEquals(listOf("Аптеки"), segments.map { (it.kind as SegmentKind.NameCandidate).name })
     }
 
     @Test

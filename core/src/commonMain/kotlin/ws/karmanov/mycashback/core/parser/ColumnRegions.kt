@@ -83,13 +83,15 @@ internal object ColumnRegions {
     fun layout(segments: List<Segment>, lineHeight: Double): ColumnLayout {
         val pairable = LinePairing.pairableNames(segments, lineHeight)
         val pairablePercents = LinePairing.pairablePercents(segments, lineHeight)
-        val blocking = segments.indices.filter { segments[it].kind !is SegmentKind.NameCandidate || it in pairable }
-        val loose = segments.indices.filter { segments[it].kind is SegmentKind.NameCandidate && it !in pairable }
+        // A word tail is a line-break remnant of the name above it and never shapes the layout.
+        val counted = segments.indices.filter { segments[it].kind !is SegmentKind.WordTail }
+        val blocking = counted.filter { segments[it].kind !is SegmentKind.NameCandidate || it in pairable }
+        val loose = counted.filter { segments[it].kind is SegmentKind.NameCandidate && it !in pairable }
 
-        // lineHeight is 0 only without segments, and then there are no free stretches either.
+        // lineHeight is 0 only without segments other than word tails, and then there are no free stretches either.
         val gutters = freeStretches(blocking.map { segments[it].rect })
             .filter { (left, right) -> right - left >= lineHeight }
-            .mapNotNull { (left, right) -> gutterIn(left, right, segments, loose, lineHeight) }
+            .mapNotNull { (left, right) -> gutterIn(left, right, segments, loose, crossingTolerance(counted.size), lineHeight) }
 
         val regions = regions(segments, gutters, pairable, pairablePercents, lineHeight)
         val regionOf = segments.map { segment -> regions.indexOfFirst { it.contains(segment.rect) } }
@@ -109,7 +111,14 @@ internal object ColumnRegions {
         return stretches
     }
 
-    private fun gutterIn(left: Double, right: Double, segments: List<Segment>, loose: List<Int>, lineHeight: Double): Gutter? {
+    private fun gutterIn(
+        left: Double,
+        right: Double,
+        segments: List<Segment>,
+        loose: List<Int>,
+        tolerance: Int,
+        lineHeight: Double,
+    ): Gutter? {
         val lastStart = right - lineHeight
         fun crossing(start: Double): List<Int> =
             loose.filter { segments[it].rect.left < start + lineHeight && segments[it].rect.right > start }
@@ -127,7 +136,7 @@ internal object ColumnRegions {
             compareBy({ crossing(it).size }, { abs(it + lineHeight / 2 - centre) }, { it }),
         ) ?: return null
         val crossed = crossing(start)
-        if (crossed.size > crossingTolerance(segments.size)) return null
+        if (crossed.size > tolerance) return null
 
         val others = loose.filter { it !in crossed }.map { segments[it].rect }
         val gutterLeft = others.filter { it.right <= start }.maxOfOrNull { it.right }?.let { max(left, it) } ?: left
@@ -172,7 +181,7 @@ internal object ColumnRegions {
                 // A candidate or a percentage that cannot pair with anything never completes a region.
                 is SegmentKind.NameCandidate -> if (i in pairable) hasName[band] = true
                 is SegmentKind.BarePercent -> if (i in pairablePercents) hasPercent[band] = true
-                is SegmentKind.Noise -> Unit
+                is SegmentKind.WordTail, is SegmentKind.Noise -> Unit
             }
         }
 

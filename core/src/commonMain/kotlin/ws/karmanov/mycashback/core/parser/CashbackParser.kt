@@ -94,10 +94,10 @@ internal fun parsedEntries(classified: List<Segment>, lineHeight: Double): List<
     return selfContained + paired
 }
 
-/** The median height of [segments], or 0 when there are none. */
+/** The median height of [segments] other than word tails, or 0 when there are none. */
 internal fun medianLineHeight(segments: List<Segment>): Double {
-    if (segments.isEmpty()) return 0.0
-    val heights = segments.map { it.rect.height }.sorted()
+    val heights = segments.filter { it.kind !is SegmentKind.WordTail }.map { it.rect.height }.sorted()
+    if (heights.isEmpty()) return 0.0
     val middle = heights.size / 2
     return if (heights.size % 2 == 1) heights[middle] else (heights[middle - 1] + heights[middle]) / 2
 }

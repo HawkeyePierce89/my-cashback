@@ -409,6 +409,15 @@ class LineClassifierTest {
     }
 
     @Test
+    fun shortLowerCaseCyrillicTextIsAWordTail() {
+        for (text in listOf("ки", "ты", "я", "ки-")) {
+            val tail = assertIs<SegmentKind.WordTail>(kind(text), text)
+            assertEquals(text.trimEnd('-'), tail.name)
+        }
+        for (text in listOf("Ки", "ok", "к1", "ЖК")) assertNoise(text)
+    }
+
+    @Test
     fun twoLetterDictionaryAliasesAreNameCandidates() {
         for (text in listOf("ЖД", "ТВ", "Ж/Д")) {
             val candidate = assertIs<SegmentKind.NameCandidate>(kind(text), text)

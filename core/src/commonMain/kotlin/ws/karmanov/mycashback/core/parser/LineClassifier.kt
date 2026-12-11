@@ -113,9 +113,17 @@ internal sealed interface SegmentKind {
     data class NameCandidate(val name: String, val key: String, val endsWithHyphen: Boolean = false) : SegmentKind
 
     /**
+     * Text too short to be a name on its own that can still end a word hyphenated on the line above
+     * ("Апте-" / "ки"): fewer than [MIN_CANDIDATE_LETTERS] letters, all of them Cyrillic, the first one
+     * lower-case. It never pairs, never shapes the column layout and is dropped unless [NameContinuation]
+     * joins it under a fragment that ends with a line-break hyphen.
+     */
+    data class WordTail(val name: String) : SegmentKind
+
+    /**
      * Text that is never a category name: fewer than [MIN_CANDIDATE_LETTERS] letters (icon fragments,
-     * stray digits, punctuation) unless it is a two-letter dictionary alias, a badge or logo word, a
-     * heading, button or caption from [NOISE_PHRASES], or a line that is only a monetary limit.
+     * stray digits, punctuation) unless it is a two-letter dictionary alias or a [WordTail], a badge or
+     * logo word, a heading, button or caption from [NOISE_PHRASES], or a line that is only a monetary limit.
      */
     data object Noise : SegmentKind
 }
@@ -277,7 +285,7 @@ private fun isGenericOnly(key: String): Boolean {
  * - a percentage with at least [MIN_ENTRY_LETTERS] letters besides it, not all of them in
  *   [GENERIC_WORDS], is an [SegmentKind.Entry];
  * - any other percentage is a [SegmentKind.BarePercent];
- * - any other text is a [SegmentKind.NameCandidate] unless it is [SegmentKind.Noise].
+ * - any other text is a [SegmentKind.NameCandidate] unless it is a [SegmentKind.WordTail] or [SegmentKind.Noise].
  */
 internal object LineClassifier {
 
@@ -338,11 +346,15 @@ internal object LineClassifier {
         val key = categoryKey(name)
         val letters = name.count { it.isLetter() }
         if (letters < MIN_CANDIDATE_LETTERS && !(letters >= MIN_ALIAS_CANDIDATE_LETTERS && CategoryDictionary.isAliasKey(key))) {
-            return SegmentKind.Noise
+            return if (isWordTail(name)) SegmentKind.WordTail(name) else SegmentKind.Noise
         }
         if (isBadge(key) || isNoisePhrase(key)) return SegmentKind.Noise
         return SegmentKind.NameCandidate(name, key, endsWithLineBreakHyphen(text))
     }
+
+    /** Whether [name], already known to be shorter than a candidate, is a [SegmentKind.WordTail]: Cyrillic letters only, the first one lower-case. */
+    private fun isWordTail(name: String): Boolean =
+        name.isNotEmpty() && name.all { it.isCyrillicLetter() } && name.first().isLowerCase()
 
     /** Whether [side], one side of a percentage, keeps any letter once qualifiers and percentages are removed. */
     private fun hasNameLetters(side: String): Boolean = stripQualifiers(stripPercentages(side)).any { it.isLetter() }
@@ -390,6 +402,9 @@ internal object LineClassifier {
 
 /** A lowercase-range Latin letter: ASCII or from the Latin-1 Supplement and Latin Extended-A/B blocks. */
 private fun Char.isLatinLetter(): Boolean = this in 'a'..'z' || (this in '\u00C0'..'\u024F' && isLetter())
+
+/** A letter from the Cyrillic block. */
+private fun Char.isCyrillicLetter(): Boolean = this in '\u0400'..'\u04FF' && isLetter()
 
 /** Trims [text] and collapses every whitespace run to a single space. */
 internal fun normalizeWhitespace(text: String): String {
