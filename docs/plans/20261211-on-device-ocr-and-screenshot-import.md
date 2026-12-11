@@ -447,7 +447,7 @@ Decisions made in this plan:
 
 ### Task 13: Update documentation
 
-- [ ] Write `docs/ocr.md`:
+- [x] Write `docs/ocr.md`:
   - the engines and their settings;
   - the reference identification, with the model table (name, URL, SHA-256, size, licence) and how the files enter the repo (`fetch-paddle-models.sh`, `ocr-models.lock`, `verifyOcrModels`);
   - the result of the no-classifier check;
@@ -456,9 +456,9 @@ Decisions made in this plan:
   - measured accuracy, any unreached entries, and timing per screenshot on the emulator and the simulator, with an explanation of anything over 10 s;
   - APK sizes before and after, by ABI;
   - how to run the OCR tests, including `tools/android/connected-api26.sh`, the API 26 AVD it selects and the commands to create an equivalent one.
-- [ ] Update `docs/ui.md`: the new source contract, `ImportSession`, progress and cancel, the too-many limit, the replace confirmation, the save blockers, the duplicate markers, recovering reads, `navigateFrom`, `RouteText`, the bank month, the midnight refresh, and the Android instrumented tests.
-- [ ] Update `docs/parser-input.md`: the `.import.json` fixtures, the `.pixels.json` samples and how `fixturegen pixels` writes them, and the shared `LineBrightness`.
-- [ ] Update `README.md`: the import feature, the test commands (the emulator and the simulator), and the third-party notices.
+- [x] Update `docs/ui.md`: the new source contract, `ImportSession`, progress and cancel, the too-many limit, the replace confirmation, the save blockers, the duplicate markers, recovering reads, `navigateFrom`, `RouteText`, the bank month, the midnight refresh, and the Android instrumented tests.
+- [x] Update `docs/parser-input.md`: the `.import.json` fixtures, the `.pixels.json` samples and how `fixturegen pixels` writes them, and the shared `LineBrightness`.
+- [x] Update `README.md`: the import feature, the test commands (the emulator and the simulator), and the third-party notices.
 
 ## Post-Completion
 

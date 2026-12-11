@@ -10,8 +10,9 @@ import ws.karmanov.mycashback.core.parser.OcrPage
 interface Screenshot
 
 /**
- * Where screenshots for an import come from, and how their text is recognised. Each platform
- * implements it; until then the apps pass none, and the import entry point is hidden.
+ * Where screenshots for an import come from, and how their text is recognised: `AndroidScreenshotSource`
+ * (the Photo Picker and PaddleOCR) and `IosScreenshotSource` (PHPicker and Vision). A container
+ * without one hides the import entry point.
  *
  * Picked and delivered screenshots go through the same [recognise] path, one screenshot at a time,
  * so both show the same progress and can be cancelled the same way ([ImportSession]).

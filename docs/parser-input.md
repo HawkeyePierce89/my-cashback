@@ -1,6 +1,6 @@
 # Parser input
 
-The cashback parser in `:core` (`ws.karmanov.mycashback.core.parser`) takes one OCR pass over one screenshot as an `OcrPage`. The public entry point, `CashbackImport.entries` (see [Import pipeline](import.md)), takes the pages of all screenshots of one import and returns the final categories. This document defines that input so that every producer gives the parser the same numbers: the fixture tool today, and the Android and iOS OCR layers later. It also summarises how the parser reads names and describes the fixture files.
+The cashback parser in `:core` (`ws.karmanov.mycashback.core.parser`) takes one OCR pass over one screenshot as an `OcrPage`. The public entry point, `CashbackImport.entries` (see [Import pipeline](import.md)), takes the pages of all screenshots of one import and returns the final categories. This document defines that input so that every producer gives the parser the same numbers: the fixture tool, and the on-device OCR of the Android and iOS apps (see [On-device OCR](ocr.md)). It also summarises how the parser reads names and describes the fixture files.
 
 ## Model
 
@@ -61,6 +61,13 @@ Read RGB from the decoded image converted to 8-bit sRGB: an image tagged with an
 
 The pixel box is `x` from `floor(left × width)` to `ceil(right × width)` (exclusive) and `y` from `floor(top × height)` to `ceil(bottom × height)` (exclusive). The fixture tool measures the box exactly as it is written to the fixture, that is after rounding to four decimals.
 
+There are two implementations of this definition, and they are pinned to each other:
+
+- `fixturegen annotate` (Swift, `tools/fixtures/fixturegen.swift`) writes the committed `brightness` values of the real fixtures;
+- `LineBrightness.measure(pixels, box)` in `:core` (`ws.karmanov.mycashback.core.ocr`) is the one the apps use, on both platforms. It reads pixels through `PixelSource` (`readArgb` of 8-bit sRGB, row-major), only from the box region, and returns null for an empty box. `OcrPageBuilder` calls it for every line of an on-device page.
+
+`LineBrightnessFixtureTest` measures the [pixel samples](#pixel-samples) with `LineBrightness` and requires the committed fixture values within 0.0001, the rounding of the fixtures; the measured maximum deviation is 0.000048. The device tests then check each platform's own decoding against the fixture values (see [On-device OCR](ocr.md#brightness-and-its-tolerances)).
+
 How the parser uses it: grouping runs once over the entries of every page of one import together, not page by page, so a screenshot that holds only dimmed rows is reported as not selected when another screenshot of the import has the selected ones. An entry's brightness is the mean over its lines that have a value. If any entry of the import has none, or the import has fewer than 2 entries, every entry is selected. Otherwise the values are sorted and split at the largest gap between neighbours; there are two groups when that gap is at least `0.15` (`SelectionClassifier.MIN_GAP`), is also larger than the spread inside each group, and the largest low value is at most half the smallest high value (`SelectionClassifier.MAX_LOW_TO_HIGH_RATIO`, 0.5). The low group is reported as not selected. Unselected entries are never dropped. The ratio condition keeps two bright rows that happen to lie `MIN_GAP` apart (for example 0.60 and 0.80, one on each page of an import) in one group: dimmed text has a fraction of the contrast of normal text, not merely less of it. On the real fixtures the two groups of `rows-selectable` lie 0.42–0.45 apart, while each group spreads less than 0.13; the dimmed rows measure 0.14–0.17 against 0.58–0.75 for the selected ones. The synthetic fixtures split at 0.26 against 0.72 (`light-theme-selection`) and 0.25 against 0.79 (`dimmed-second-page`), so every split in the fixtures satisfies the ratio.
 
 ## Sanitisation
@@ -101,12 +108,15 @@ Fixtures live under `core/fixtures/`.
 - `real/<shot>.vision.json` and `real/<shot>.paddle.json`: generated input files, one per engine. Never edit them by hand.
 - `real/<shot>.expected.json`: hand-written expected entries, shared by both engines.
 - `real/<shot>.import.json`: hand-written expected output of `CashbackImport.entries` for the shot, shared by both engines and by the on-device OCR tests (see [Real import expectations](#real-import-expectations)).
+- `real/<shot>.pixels.json`: generated brightness pixel samples, the decoded pixels some lines of the engine fixtures were measured on (see [Pixel samples](#pixel-samples)). Never edit them by hand.
 - `synthetic/<case>.json`: hand-written input and expected entries in one file.
 - `imports/<case>.json`: a hand-written import of one or more synthetic pages with the expected output of `CashbackImport.entries`.
 
-`:core:generateTestFixtures` embeds every `core/fixtures/**/*.json` into the common tests, so a new file in any of these directories is picked up without any build change.
+`:core:generateTestFixtures` embeds every `core/fixtures/**/*.json` into the common tests, so a new file in any of these directories is picked up without any build change. `FixtureFormatTest` tells the kinds apart by their suffix: `.import.json` and `.pixels.json` files are validated as their own kinds, not parsed as parser input.
 
-`:shared:generateTestFixtures` embeds, for the end-to-end and device tests of `:shared`, the text of `real/*.vision.json`, `real/*.paddle.json` and `real/*.import.json` in `EmbeddedFixtures.files`, and the bytes of `real/*.jpg` in `EmbeddedFixtures.binaries` (base64 in the generated source, decoded on first access). `GenerateTestFixtures` takes the binary files through its optional `binaryFixtures` collection; a file may not be embedded both ways.
+`:shared:generateTestFixtures` embeds, for the end-to-end and device tests of `:shared`, the text of `real/*.vision.json`, `real/*.paddle.json` and `real/*.import.json` in `EmbeddedFixtures.files`, and the bytes of `real/*.jpg` in `EmbeddedFixtures.binaries` (base64 in the generated source, decoded on first access). `GenerateTestFixtures` takes the binary files through its optional `binaryFixtures` collection; a file may not be embedded both ways. `:shared` does not embed the `.expected.json` and `.pixels.json` files, which it never reads.
+
+`:androidApp:syncOcrTestFixtures` copies `real/*.{jpg,import.json,paddle.json,vision.json,pixels.json}` into the `real/` assets of the Android test APK, for the device tests.
 
 ### Input
 
@@ -195,10 +205,37 @@ Fixtures live under `core/fixtures/`.
 - `match` is a `MatchKind` name, `"UNKNOWN"` exactly when `categoryId` is `null`; `baseRate` is true exactly for `base_rate`; `percent` is the canonical decimal string.
 - `FixtureFormatTest` checks these rules and that every `categoryId` is in the dictionary. `RealImportTest` (`:core`) compares the whole list for both engines; display names stay in that test. `assertMatchesRealImport` in `:shared` commonTest makes the same comparison for the device tests: every expected entry present, none extra, in order.
 
+### Pixel samples
+
+```json
+{
+  "samples": [
+    {
+      "engine": "vision",
+      "line": 0,
+      "text": "5% Связь, Интернет и ТВ",
+      "box": {"left": 0.1577, "top": 0.0922, "right": 0.5876, "bottom": 0.1499},
+      "image": {"width": 1280, "height": 930},
+      "crop": {"left": 201, "top": 85, "width": 552, "height": 55},
+      "rgb": "EhISEhIS…"
+    }
+  ]
+}
+```
+
+A `<shot>.pixels.json` lets the common tests check `LineBrightness` against the exact pixels the fixture tool measured, without decoding a JPEG (decoders differ between platforms). `fixturegen pixels` writes it from the committed `<shot>.vision.json` and `<shot>.paddle.json`:
+
+- It decodes `<shot>.jpg` exactly as `annotate` does (drawn into an sRGB RGBA8 context).
+- For each engine it samples the first line, the last line and the dimmest line of that engine's fixture, skipping repeats. The first and last lines of every fixture are bright, so the dimmest line adds the dimmed rows. The three screenshots give 16 samples: 6 for `rows-dark`, 6 for `rows-selectable` (including its dimmed rows, 0.16 and 0.14) and 4 for `tiles-2col`.
+- Each sample holds the `engine`, the `line` index in that fixture, its `text`, the `box` as committed, the `image` size, the `crop` (the floor/ceil pixel rect of the box, clipped, as `left`, `top`, `width` and `height`), and `rgb`: the crop's bytes, three per pixel, row-major, base64.
+
+`FixtureFormatTest` checks that each crop is the pixel rect of its box and that `rgb` holds exactly `3 × width × height` bytes. `LineBrightnessFixtureTest` serves each crop at its origin inside an image of the original size and compares `LineBrightness.measure` of the committed box with the line's committed `brightness`.
+
 ## Regenerating the real fixtures
 
-`tools/fixtures/generate.sh [vision|paddle|all]` rewrites `real/<shot>.<engine>.json` for every `real/<shot>.jpg`. It never touches the expected files.
+`tools/fixtures/generate.sh [vision|paddle|all|pixels]` rewrites `real/<shot>.<engine>.json` for every `real/<shot>.jpg`, and then, in every mode, `real/<shot>.pixels.json` from the committed engine fixtures. It never touches the expected files (`.expected.json`, `.import.json`).
 
-- `vision` needs only Xcode on macOS. It compiles `tools/fixtures/fixturegen.swift` with `swiftc` and runs `VNRecognizeTextRequest` (revision 3, accurate, `ru-RU` and `en-US`, language correction on). Regenerating on the same machine is byte-identical.
-- `paddle` needs Docker, and also Xcode on macOS, because its output is annotated by the compiled `fixturegen`. It builds the image in `tools/fixtures/paddle/` (pinned `rapidocr`, `onnxruntime` and `pillow`; PP-OCRv5 Cyrillic mobile recognition), which needs network on the first build only, because the models are downloaded at build time. The container then runs with `--network none`.
-- Both engines' raw output goes through `fixturegen annotate`, the single brightness implementation, to produce the final file. Intermediate files are written to `tools/fixtures/.out/`, which git ignores.
+- `vision` needs only Xcode on macOS. It compiles `tools/fixtures/fixturegen.swift` with `swiftc` and runs `VNRecognizeTextRequest` (revision 3, accurate, `ru-RU` and `en-US`, language correction on). Regenerating on the same machine is byte-identical. The iOS app runs the same request with language correction off; see [On-device OCR](ocr.md#engines-and-settings).
+- `paddle` needs Docker, and also Xcode on macOS, because its output is annotated by the compiled `fixturegen`. It builds the image in `tools/fixtures/paddle/` (pinned `rapidocr`, `onnxruntime` and `pillow`; the PP-OCRv6 small detector and PP-OCRv5 Cyrillic mobile recognition, the same model files the Android app bundles), which needs network on the first build only, because the models are downloaded at build time. The container then runs with `--network none`.
+- `pixels` needs only Xcode. It rewrites the pixel samples alone, from the engine fixtures already committed.
+- Both engines' raw output goes through `fixturegen annotate`, the fixture tool's brightness implementation, to produce the final file. Intermediate files are written to `tools/fixtures/.out/`, which git ignores.
