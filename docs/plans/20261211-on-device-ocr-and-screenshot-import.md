@@ -173,8 +173,8 @@ Decisions made in this plan:
 - Create: `core/fixtures/real/{rows-dark,rows-selectable,tiles-2col}.pixels.json`
 - Modify: `tools/fixtures/fixturegen.swift`, `tools/fixtures/generate.sh`, `core/src/commonTest/.../parser/fixtures/FixtureFormatTest.kt`
 
-- [ ] `PixelSource`: `width`, `height`, and `readArgb(left, top, width, height, into: IntArray)` with 8-bit sRGB, row-major. Platforms only supply pixels.
-- [ ] `LineBrightness.measure(pixels, box): Double?` implements `docs/parser-input.md` exactly:
+- [x] `PixelSource`: `width`, `height`, and `readArgb(left, top, width, height, into: IntArray)` with 8-bit sRGB, row-major. Platforms only supply pixels.
+- [x] `LineBrightness.measure(pixels, box): Double?` implements `docs/parser-input.md` exactly:
   - the pixel rect uses floor/ceil and is clipped;
   - `Y = 0.2126 R + 0.7152 G + 0.0722 B` on 0..1;
   - the background is the median, the mean of the two middle values for an even count;
@@ -182,22 +182,23 @@ Decisions made in this plan:
   - an empty rect gives null.
 
   It reads the box region only, so memory is bounded by the box.
-- [ ] `VerticalTiling.plan(width, height)`:
+- [x] `VerticalTiling.plan(width, height)`:
   - the whole image is one tile when `height ≤ 2.5 × width`;
   - otherwise tiles are `2 × width` high, overlapping by `0.25 × width`, and each tile owns its band up to the middle of each overlap;
   - `owns(tile, box)` keeps a box in the tile that owns the box's vertical centre, so a line in an overlap is reported once and a line cut by a tile edge is taken from the neighbour that holds it whole.
-- [ ] `OcrPageBuilder` converts engine output in original-image pixel rects (or quads, as their bounding rectangle) into an `OcrPage`: normalised top-left boxes clamped to [0, 1], invalid boxes dropped, confidence clamped, brightness from `LineBrightness`, and `imageWidth` and `imageHeight` of the oriented original.
-- [ ] Same-pixel brightness samples, exported by the fixture tool that wrote the committed brightness values:
+- [x] `OcrPageBuilder` converts engine output in original-image pixel rects (or quads, as their bounding rectangle) into an `OcrPage`: normalised top-left boxes clamped to [0, 1], invalid boxes dropped, confidence clamped, brightness from `LineBrightness`, and `imageWidth` and `imageHeight` of the oriented original.
+- [x] Same-pixel brightness samples, exported by the fixture tool that wrote the committed brightness values:
   - add a `pixels` mode to `fixturegen.swift` (and `tools/fixtures/generate.sh pixels`, which needs only Xcode, no Docker). It decodes each `core/fixtures/real/<shot>.jpg` exactly as `annotate` does (the same sRGB RGBA8 drawing), takes the committed boxes of `<shot>.vision.json` and `<shot>.paddle.json`, and writes `<shot>.pixels.json`;
   - the boxes are chosen deterministically: the first and the last line of each engine's fixture, so 4 boxes per screenshot and 12 in total, covering the dark theme, the light theme and the dimmed rows of `rows-selectable`;
+    - Done with one addition: the first and the last line of every fixture are all bright (the dimmest of them measures 0.45), so the dimmest line of each engine's fixture is sampled too. Repeats are skipped, which gives 16 samples: 6 for `rows-dark`, 6 for `rows-selectable` (including its dimmed rows, 0.16 and 0.14) and 4 for `tiles-2col`. Each sample also carries the line's `text`.
   - each sample holds the engine, the line index, the normalised box as committed, the image size, the crop origin and size (the floor/ceil pixel rect of the box, clipped), and the crop's RGB bytes as base64, row-major;
   - `FixtureFormatTest` treats `.pixels.json` as its own fixture kind: it is not parsed as a parser input, and each sample is checked for a crop size that matches its box and a byte count of `3 × width × height`.
-- [ ] Tests:
+- [x] Tests:
   - brightness on synthetic pixel arrays: odd and even counts, `k` for small `n`, rounding of the box outwards, clipping, an empty box, a dark and a light theme;
   - `LineBrightnessFixtureTest` (common, runs on every target in `allTests`): for every sample it builds a `PixelSource` that serves the crop at its origin inside an image of the original size, measures the committed box with `LineBrightness.measure`, and compares the result with the `brightness` of that line in the committed `<shot>.<engine>.json` within **0.0001** (the fixture values are rounded to 4 decimals; the pixels are identical, so any larger difference is a formula error). The maximum deviation is printed;
   - tiling: a normal screenshot gives one tile, 1300×6000 gives several tiles with full coverage, and the ownership rule holds for lines in an overlap;
   - page building: quad to rect, normalisation, dropped invalid boxes.
-- [ ] Run the gates. They must pass before Task 6.
+- [x] Run the gates. They must pass before Task 6.
 
 ### Task 6: Expected real-import entries as fixture data
 

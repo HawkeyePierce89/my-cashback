@@ -68,6 +68,30 @@ data class ImportFixture(
     val entries: List<ExpectedImportEntry>,
 )
 
+/** The whole-pixel crop of a [PixelSample]: origin and size, inside the image. */
+@Serializable
+data class PixelCrop(val left: Int, val top: Int, val width: Int, val height: Int)
+
+/**
+ * One brightness pixel sample of `real/<shot>.pixels.json`: the decoded sRGB pixels that
+ * `fixturegen annotate` measured the brightness of line [line] of `real/<shot>.<engine>.json` on.
+ * [rgb] is base64 of the crop's R, G, B bytes, row-major, top row first.
+ */
+@Serializable
+data class PixelSample(
+    val engine: String,
+    val line: Int,
+    val text: String,
+    val box: FixtureBox,
+    val image: FixtureImage,
+    val crop: PixelCrop,
+    val rgb: String,
+)
+
+/** `real/<shot>.pixels.json`, written by `tools/fixtures/generate.sh pixels`. */
+@Serializable
+data class PixelFixture(val samples: List<PixelSample>)
+
 /** Hand-written expected entries for a real shot, `real/<shot>.expected.json`. */
 @Serializable
 data class FixtureExpected(val entries: List<ExpectedEntry>)
@@ -107,6 +131,9 @@ object Fixtures {
 
     fun realExpected(shot: String): FixtureExpected =
         json.decodeFromString(text("real/$shot.expected.json"))
+
+    fun realPixels(shot: String): PixelFixture =
+        json.decodeFromString(text("real/$shot.pixels.json"))
 
     /** Synthetic fixtures by case name. */
     fun synthetic(): Map<String, FixtureInput> = files
