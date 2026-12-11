@@ -514,20 +514,20 @@ The editor and confirmation holders observe `session.currentMonth`.
 - Create: `shared/src/commonMain/kotlin/ws/karmanov/mycashback/ui/banks/{BanksHolder.kt,BankDetailHolder.kt}`
 - Create: `shared/src/commonTest/kotlin/ws/karmanov/mycashback/ui/banks/{BanksHolderTest.kt,BankDetailHolderTest.kt}`
 
-- [ ] `BanksHolder` lists `store.banks()`, most recently used first
-- [ ] `BankDetailHolder` uses `bank(id)` and `bankRules(id, month)`:
+- [x] `BanksHolder` lists `store.banks()`, most recently used first
+- [x] `BankDetailHolder` uses `bank(id)` and `bankRules(id, month)`:
   - the month switch is available when this bank has rules next month, with the same fallback rule as the overview;
   - delete a rule;
   - rename the bank, where `BankNameTaken` gives a message naming the other bank;
   - delete the bank after confirmation, which emits `Closed`;
   - the bank disappearing also closes the screen
-- [ ] write tests:
+- [x] write tests:
   - the list order;
   - rules for the month and month switching or fallback;
   - rename success, a taken name and an empty name;
   - rule delete;
   - bank delete with confirmation
-- [ ] run `./gradlew allTests` - must pass before task 13
+- [x] run `./gradlew allTests` - must pass before task 13
 
 ### Task 13: App shell: theme, resources, navigation and platform wiring
 
