@@ -166,7 +166,7 @@ class RecencyCounterTest {
         val alfa = store.use("Альфа")
         val tinkoff = store.use("Тинькофф")
 
-        val bad = entry("Такси", "5").copy(categoryId = "no_such_category")
+        val bad = entry("Такси", "5").copy(category = CategoryChoice.Known("no_such_category"))
         assertEquals(
             StoreResult.Err(StoreError.InvalidEntry(1)),
             store.saveImport("Альфа", CURRENT, CURRENT, listOf(entry("Аптеки", "3"), bad)),

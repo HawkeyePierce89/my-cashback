@@ -220,7 +220,7 @@ class BankTest {
         store.deleteRule(store.rules(alfa.id, CURRENT).single().id).ok()
         store.deletePastMonths(YearMonth(2027, 1))
         store.saveImport("Альфа", YearMonth(2026, 11), CURRENT, listOf(entry("Такси", "5")))
-        store.saveImport("Альфа", CURRENT, CURRENT, listOf(entry("Такси", "5").copy(displayName = "")))
+        store.saveImport("Альфа", CURRENT, CURRENT, listOf(entry("Такси", "5").copy(category = CategoryChoice.FreeText(""))))
         store.saveManualRule("Альфа", CURRENT, CURRENT, CategoryChoice.Known("no_such_category"), pct("5"), false)
         store.saveManualRule("Альфа", CURRENT, CURRENT, CategoryChoice.FreeText(" "), pct("5"), false)
 

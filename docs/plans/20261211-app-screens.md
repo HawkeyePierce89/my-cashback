@@ -322,18 +322,18 @@ The editor and confirmation holders observe `session.currentMonth`.
 - Modify: `data/src/commonMain/kotlin/ws/karmanov/mycashback/data/CashbackStore.kt`, `NewRule.kt`, `StoreTypes.kt`
 - Modify: `data/src/commonTest/kotlin/ws/karmanov/mycashback/data/SaveImportTest.kt`, `TestStore.kt`
 
-- [ ] add `ConfirmedEntry(category: CategoryChoice, recognizedName: String?, percent, upTo)`, and change `saveImport` to take `List<ConfirmedEntry>`:
+- [x] add `ConfirmedEntry(category: CategoryChoice, recognizedName: String?, percent, upTo)`, and change `saveImport` to take `List<ConfirmedEntry>`:
   - the identity and the display name come from `category` through `CategoryCatalog.resolve`;
   - `recognizedName` is stored as given;
   - the source is `IMPORT`
-- [ ] keep `InvalidEntry(index)` for an unknown id or text that resolves to `Empty`. Keep the collapse rule and the replace-the-month semantics.
-- [ ] remove `ImportedEntry.toNewRule()`, and update the existing tests to the new contract
-- [ ] write tests:
+- [x] keep `InvalidEntry(index)` for an unknown id or text that resolves to `Empty`. Keep the collapse rule and the replace-the-month semantics.
+- [x] remove `ImportedEntry.toNewRule()`, and update the existing tests to the new contract
+- [x] write tests:
   - an unknown category whose text was edited gets its key from the edited text, not from the OCR text, while the recognised name is preserved;
   - a hand-added row (`recognizedName = null`);
   - free text that resolves to a known category gets that category's identity;
   - an invalid entry rolls back the whole import
-- [ ] run `./gradlew allTests` - must pass before task 6
+- [x] run `./gradlew allTests` - must pass before task 6
 
 ### Task 6: `:shared` build setup, the clock and test infrastructure
 

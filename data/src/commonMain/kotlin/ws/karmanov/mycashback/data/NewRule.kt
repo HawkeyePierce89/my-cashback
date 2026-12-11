@@ -2,7 +2,6 @@ package ws.karmanov.mycashback.data
 
 import ws.karmanov.mycashback.core.category.Category
 import ws.karmanov.mycashback.core.category.CategoryDictionary
-import ws.karmanov.mycashback.core.importing.ImportedEntry
 import ws.karmanov.mycashback.core.parser.Percent
 
 /** A validated rule about to be inserted for some bank and month. */
@@ -17,56 +16,65 @@ internal data class NewRule(
     val source: RuleSource,
 )
 
+/** What a rule stored for a [CategoryChoice] holds about its category. */
+private data class ResolvedCategory(
+    val identity: CategoryIdentity,
+    val categoryId: String?,
+    val displayName: String,
+    val baseRate: Boolean,
+)
+
+private fun Category.resolved() = ResolvedCategory(
+    identity = CategoryIdentity.known(id),
+    categoryId = id,
+    displayName = displayName,
+    baseRate = id == CategoryDictionary.BASE_RATE_ID,
+)
+
 /**
- * The rule this import entry is stored as, or null when it cannot be stored: its display name is
- * blank, it is unknown with a blank key, or its category id is not in the dictionary. The base-rate
- * flag comes from the category id, not from [ImportedEntry.baseRate].
+ * What a rule saved for this choice stores about its category, or the reason no rule can be saved:
+ * [StoreError.UnknownCategory] for a [CategoryChoice.Known] id that is not in the dictionary, and
+ * [StoreError.EmptyCategoryName] for free text that [CategoryCatalog.resolve] gives
+ * [CategoryResolution.Empty]. Free text goes through [CategoryCatalog.resolve], so the store agrees
+ * with the category picker.
  */
-internal fun ImportedEntry.toNewRule(): NewRule? {
-    if (displayName.isBlank()) return null
-    val id = categoryId
-    val identity = when {
-        id == null -> if (key.isBlank()) return null else CategoryIdentity.unknown(key)
-        CategoryDictionary.byId(id) == null -> return null
-        else -> CategoryIdentity.known(id)
+private fun CategoryChoice.resolve(): StoreResult<ResolvedCategory> = when (this) {
+    is CategoryChoice.Known -> CategoryDictionary.byId(categoryId)?.let { StoreResult.Ok(it.resolved()) }
+        ?: StoreResult.Err(StoreError.UnknownCategory(categoryId))
+    is CategoryChoice.FreeText -> when (val resolution = CategoryCatalog.resolve(text)) {
+        is CategoryResolution.Known -> StoreResult.Ok(resolution.category.resolved())
+        is CategoryResolution.New -> StoreResult.Ok(
+            ResolvedCategory(
+                identity = CategoryIdentity.unknown(resolution.key),
+                categoryId = null,
+                displayName = resolution.displayName,
+                baseRate = false,
+            ),
+        )
+        CategoryResolution.Empty -> StoreResult.Err(StoreError.EmptyCategoryName)
     }
-    return NewRule(
+}
+
+private fun ResolvedCategory.toNewRule(recognizedName: String?, percent: Percent, upTo: Boolean, source: RuleSource) =
+    NewRule(
         identity = identity,
-        categoryId = id,
+        categoryId = categoryId,
         displayName = displayName,
         recognizedName = recognizedName,
         percent = percent,
         upTo = upTo,
-        baseRate = id == CategoryDictionary.BASE_RATE_ID,
-        source = RuleSource.IMPORT,
+        baseRate = baseRate,
+        source = source,
     )
-}
 
 /**
- * The manual rule for this choice. A [CategoryChoice.Known] id must be in the dictionary
- * ([StoreError.UnknownCategory] otherwise). [CategoryChoice.FreeText] goes through
- * [CategoryCatalog.resolve]; it rejects with [StoreError.EmptyCategoryName] when that gives
- * [CategoryResolution.Empty]. Must run inside a [rejectingTransaction].
+ * The manual rule for this choice, with no recognised name. Rejects with
+ * [StoreError.UnknownCategory] or [StoreError.EmptyCategoryName] when no rule can be saved for the
+ * choice. Must run inside a [rejectingTransaction].
  */
-internal fun CategoryChoice.toNewRule(percent: Percent, upTo: Boolean): NewRule = when (this) {
-    is CategoryChoice.Known -> {
-        val category = CategoryDictionary.byId(categoryId) ?: reject(StoreError.UnknownCategory(categoryId))
-        knownManualRule(category, percent, upTo)
-    }
-    is CategoryChoice.FreeText -> when (val resolution = CategoryCatalog.resolve(text)) {
-        is CategoryResolution.Known -> knownManualRule(resolution.category, percent, upTo)
-        is CategoryResolution.New -> NewRule(
-            identity = CategoryIdentity.unknown(resolution.key),
-            categoryId = null,
-            displayName = resolution.displayName,
-            recognizedName = null,
-            percent = percent,
-            upTo = upTo,
-            baseRate = false,
-            source = RuleSource.MANUAL,
-        )
-        CategoryResolution.Empty -> reject(StoreError.EmptyCategoryName)
-    }
+internal fun CategoryChoice.toNewRule(percent: Percent, upTo: Boolean): NewRule = when (val result = resolve()) {
+    is StoreResult.Ok -> result.value.toNewRule(recognizedName = null, percent, upTo, RuleSource.MANUAL)
+    is StoreResult.Err -> reject(result.error)
 }
 
 /**
@@ -74,25 +82,15 @@ internal fun CategoryChoice.toNewRule(percent: Percent, upTo: Boolean): NewRule 
  * [CategoryChoice.Known] id that is not in the dictionary, or free text that resolves to
  * [CategoryResolution.Empty]. Agrees with [toNewRule].
  */
-internal fun CategoryChoice.identityOrNull(): CategoryIdentity? = when (this) {
-    is CategoryChoice.Known -> CategoryDictionary.byId(categoryId)?.let { CategoryIdentity.known(it.id) }
-    is CategoryChoice.FreeText -> when (val resolution = CategoryCatalog.resolve(text)) {
-        is CategoryResolution.Known -> CategoryIdentity.known(resolution.category.id)
-        is CategoryResolution.New -> CategoryIdentity.unknown(resolution.key)
-        CategoryResolution.Empty -> null
-    }
-}
+internal fun CategoryChoice.identityOrNull(): CategoryIdentity? = (resolve() as? StoreResult.Ok)?.value?.identity
 
-private fun knownManualRule(category: Category, percent: Percent, upTo: Boolean) = NewRule(
-    identity = CategoryIdentity.known(category.id),
-    categoryId = category.id,
-    displayName = category.displayName,
-    recognizedName = null,
-    percent = percent,
-    upTo = upTo,
-    baseRate = category.id == CategoryDictionary.BASE_RATE_ID,
-    source = RuleSource.MANUAL,
-)
+/**
+ * The imported rule for this confirmed entry, or null when its category cannot be stored (an id not
+ * in the dictionary, or free text that resolves to [CategoryResolution.Empty]). The identity and the
+ * display name come from [ConfirmedEntry.category]; the recognised name is stored as given.
+ */
+internal fun ConfirmedEntry.toNewRule(): NewRule? =
+    (category.resolve() as? StoreResult.Ok)?.value?.toNewRule(recognizedName, percent, upTo, RuleSource.IMPORT)
 
 /**
  * One rule per identity, in the order the identities first appear. Of rules with the same identity

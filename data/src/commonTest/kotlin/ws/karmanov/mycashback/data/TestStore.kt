@@ -7,9 +7,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.YearMonth
-import ws.karmanov.mycashback.core.category.CategoryDictionary
 import ws.karmanov.mycashback.core.category.CategoryNormalizer
-import ws.karmanov.mycashback.core.importing.ImportedEntry
 import ws.karmanov.mycashback.core.parser.Percent
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.assertIs
@@ -90,20 +88,19 @@ suspend fun CashbackStore.ruleCount(bank: BankId, month: YearMonth): Long =
 /** A percent from its decimal string. */
 fun pct(value: String): Percent = assertNotNull(Percent.parse(value), value)
 
-/** An import entry for the recognised [name], normalized the way the import pipeline does. */
-fun entry(name: String, percent: String, upTo: Boolean = false): ImportedEntry {
+/**
+ * The confirmed import entry for the recognised [name], as the confirmation screen passes it on
+ * unedited: the dictionary id when the import pipeline's normalizer knows the name, otherwise its
+ * display name as free text, and the recognised name as provenance.
+ */
+fun entry(name: String, percent: String, upTo: Boolean = false): ConfirmedEntry {
     val normalized = CategoryNormalizer.normalize(name)
     val categoryId = normalized.category?.id
-    return ImportedEntry(
-        categoryId = categoryId,
-        displayName = normalized.displayName,
+    return ConfirmedEntry(
+        category = if (categoryId != null) CategoryChoice.Known(categoryId) else CategoryChoice.FreeText(normalized.displayName),
         recognizedName = normalized.recognizedName,
-        key = normalized.key,
         percent = pct(percent),
         upTo = upTo,
-        selected = true,
-        baseRate = categoryId == CategoryDictionary.BASE_RATE_ID,
-        match = normalized.match,
     )
 }
 

@@ -62,7 +62,7 @@ data class StoredRule(
     val source: RuleSource,
 )
 
-/** The category a manual rule applies to. */
+/** The category a manual rule or a confirmed import row applies to. */
 sealed class CategoryChoice {
     /** A category from [ws.karmanov.mycashback.core.category.CategoryDictionary], by id. */
     data class Known(val categoryId: String) : CategoryChoice()
@@ -70,6 +70,22 @@ sealed class CategoryChoice {
     /** A name the user typed; it goes through the category normalizer. */
     data class FreeText(val text: String) : CategoryChoice()
 }
+
+/**
+ * One import row the user confirmed, as [CashbackStore.saveImport] stores it.
+ *
+ * @property category what the rule applies to; the rule's identity and display name come from it
+ *   (a [CategoryChoice.FreeText] goes through [CategoryCatalog.resolve]), so a category the user
+ *   edited is stored as edited.
+ * @property recognizedName the name OCR read from the screenshot, kept as provenance only; null for a
+ *   row the user added by hand.
+ */
+data class ConfirmedEntry(
+    val category: CategoryChoice,
+    val recognizedName: String?,
+    val percent: Percent,
+    val upTo: Boolean,
+)
 
 /** The outcome of a store operation. Expected failures are returned as [Err]; only unexpected driver failures throw. */
 sealed class StoreResult<out T> {

@@ -17,7 +17,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.YearMonth
 import kotlinx.datetime.plusMonth
 import ws.karmanov.mycashback.core.category.CategoryDictionary
-import ws.karmanov.mycashback.core.importing.ImportedEntry
 import ws.karmanov.mycashback.core.parser.Percent
 import ws.karmanov.mycashback.data.db.CashbackDatabase
 import ws.karmanov.mycashback.data.db.Bank as BankRow
@@ -154,8 +153,10 @@ class CashbackStore internal constructor(
 
     /**
      * Saves an import as the rules of bank [bankName] for [month], replacing every rule (imported or
-     * manual) the bank had for that month. An empty [entries] list clears the bank's month. Every
-     * given entry is stored, whatever its `selected` flag: pass only the entries the user confirmed.
+     * manual) the bank had for that month. An empty [entries] list clears the bank's month. Pass
+     * only the entries the user confirmed. Each rule takes its identity and display name from
+     * [ConfirmedEntry.category] and keeps [ConfirmedEntry.recognizedName] as provenance; the source
+     * is [RuleSource.IMPORT].
      *
      * Runs in one transaction: find or create the bank, delete its rules for the month, validate
      * every entry, collapse the entries by category identity (the higher percent wins, the first
@@ -163,8 +164,8 @@ class CashbackStore internal constructor(
      *
      * Fails with [StoreError.MonthNotWritable] unless [month] is [currentMonth] or the next one, with
      * [StoreError.EmptyBankName] for an empty name, and with [StoreError.InvalidEntry] for the first
-     * entry (by index in [entries]) that has a blank display name, a blank key for an unknown
-     * category, or a category id that is not in the dictionary. A failure changes nothing.
+     * entry (by index in [entries]) whose category id is not in the dictionary or whose free text
+     * resolves to [CategoryResolution.Empty]. A failure changes nothing.
      *
      * @return the bank the rules were saved for.
      */
@@ -172,7 +173,7 @@ class CashbackStore internal constructor(
         bankName: String,
         month: YearMonth,
         currentMonth: YearMonth,
-        entries: List<ImportedEntry>,
+        entries: List<ConfirmedEntry>,
     ): StoreResult<Bank> = writeForBank(bankName, month, currentMonth) { bank, code ->
         db.cashbackRuleQueries.deleteForBankMonth(bank.id.value, code)
         val rules = entries.mapIndexed { index, entry -> entry.toNewRule() ?: reject(StoreError.InvalidEntry(index)) }
