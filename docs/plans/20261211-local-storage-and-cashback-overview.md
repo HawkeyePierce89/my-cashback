@@ -308,20 +308,20 @@ An empty entry list clears that bank's month.
 - Modify: `core/src/commonMain/kotlin/ws/karmanov/mycashback/core/category/CategoryNormalizer.kt`
 - Modify: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/parser/CategoryKeyTest.kt`
 - Modify: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/category/CategoryNormalizerTest.kt`
-- [ ] Write these tests first. Each must fail on the stage 2 code:
+- [x] Write these tests first. Each must fail on the stage 2 code:
   - "Такcи" (with a Latin c) has the key "такси" and normalises EXACT to `taxi`;
   - each of the 12 letters, in upper and lower case, is folded inside a Cyrillic word;
   - an unknown name with a look-alike ("Сyпер бар", with a Latin y) shows a repaired display name with Cyrillic letters and preserved case;
   - the repair also applies to a name without case noise.
-- [ ] Write these negative tests:
+- [x] Write these negative tests:
   - "Duty Free" and "tutu" keep their keys and display names;
   - in a mixed name ("Кафе tutu"), only the Cyrillic word is folded;
   - a word made of digits and Latin letters only is untouched.
-- [ ] Add the internal look-alike table and a per-word fold helper. A word is a run of letters and digits, and it is folded only when it contains a Cyrillic letter. Use the helper in two places:
+- [x] Add the internal look-alike table and a per-word fold helper. A word is a run of letters and digits, and it is folded only when it contains a Cyrillic letter. Use the helper in two places:
   - in `categoryKey`, on the lower-case path;
   - in `repairDisplay`, on the case-preserving path, before the case-noise logic.
-- [ ] Re-run the real and import fixture tests. Their results must not change.
-- [ ] Run `./gradlew :core:allTests`. It must pass before task 4.
+- [x] Re-run the real and import fixture tests. Their results must not change.
+- [x] Run `./gradlew :core:allTests`. It must pass before task 4.
 
 ### Task 4: Dictionary gaps
 

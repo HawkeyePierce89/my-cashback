@@ -2,6 +2,7 @@ package ws.karmanov.mycashback.core.category
 
 import ws.karmanov.mycashback.core.parser.categoryKey
 import ws.karmanov.mycashback.core.parser.editDistance
+import ws.karmanov.mycashback.core.parser.foldLookAlikes
 
 /** How a recognised name was mapped to a canonical category. */
 enum class MatchKind {
@@ -125,14 +126,17 @@ object CategoryNormalizer {
     /**
      * The displayed form of an unknown name.
      *
-     * Without case noise the name is returned as is. With case noise (a word with an uppercase
+     * First, Latin look-alikes inside Cyrillic words become Cyrillic, keeping their case ("Сyпер"
+     * with a Latin `y` becomes "Супер"); this runs whether or not the name has case noise. Then,
+     * without case noise the name is returned as is. With case noise (a word with an uppercase
      * letter after its first letter that is not all uppercase, as in "ТаКсИ"), every word is
      * lower-cased except all-uppercase words of 2–4 letters, then the first letter of the name is
      * capitalised. Only letters decide the casing.
      */
     internal fun repairDisplay(name: String): String {
-        val words = name.split(' ')
-        if (words.none(::hasCaseNoise)) return name
+        val folded = foldLookAlikes(name)
+        val words = folded.split(' ')
+        if (words.none(::hasCaseNoise)) return folded
         val repaired = words.joinToString(" ") { word -> if (isAbbreviation(word)) word else word.lowercase() }
         val first = repaired.indexOfFirst { it.isLetter() }
         if (first < 0) return repaired

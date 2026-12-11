@@ -38,4 +38,48 @@ class CategoryKeyTest {
     fun keepsDigits() {
         assertEquals("кино 3d", categoryKey("Кино 3D"))
     }
+
+    // --- Latin look-alike folding ---
+
+    @Test
+    fun foldsLatinLookAlikeInsideCyrillicWord() {
+        assertEquals("такси", categoryKey("Такcи"))
+    }
+
+    @Test
+    fun foldsEveryLookAlikeInBothCases() {
+        for ((latin, cyrillic) in LOOK_ALIKE_PAIRS) {
+            assertEquals("ж${cyrillic}ж", categoryKey("ж${latin}ж"), "lower $latin")
+            assertEquals("ж${cyrillic}ж", categoryKey("Ж${latin.uppercaseChar()}Ж"), "upper $latin")
+        }
+    }
+
+    @Test
+    fun leavesAllLatinWordsUntouched() {
+        assertEquals("duty free", categoryKey("Duty Free"))
+        assertEquals("tutu", categoryKey("tutu"))
+    }
+
+    @Test
+    fun foldsOnlyCyrillicWordsInMixedName() {
+        assertEquals("кафе tutu", categoryKey("Кaфe tutu"))
+    }
+
+    @Test
+    fun leavesDigitAndLatinWordsUntouched() {
+        assertEquals("кино 3x 5k", categoryKey("Кинo 3x 5K"))
+    }
+
+    @Test
+    fun wordWithDigitsAndCyrillicIsFolded() {
+        assertEquals("такси24", categoryKey("Тaкси24"))
+    }
+
+    companion object {
+        /** The 12 Latin look-alikes (lower case) and their Cyrillic counterparts (lower case). */
+        val LOOK_ALIKE_PAIRS: List<Pair<Char, Char>> = listOf(
+            'a' to 'а', 'c' to 'с', 'e' to 'е', 'o' to 'о', 'p' to 'р', 'x' to 'х',
+            'y' to 'у', 'k' to 'к', 'm' to 'м', 't' to 'т', 'h' to 'н', 'b' to 'в',
+        )
+    }
 }
