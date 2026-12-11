@@ -149,3 +149,41 @@ suspend fun CashbackStore.bankNamed(name: String): Bank =
 /** The `(displayName, percent)` pairs of [bank]'s rules in [month]. */
 suspend fun CashbackStore.ruleSummary(bank: BankId, month: YearMonth): List<Pair<String, String>> =
     rules(bank, month).map { it.displayName to it.percent }
+
+/**
+ * Inserts a rule row for [bank] directly, with any stored values, bypassing the store's writes and
+ * their validation. Returns its id.
+ */
+suspend fun CashbackStore.insertRawRule(
+    bank: BankId,
+    month: YearMonth,
+    identity: String,
+    categoryId: String?,
+    displayName: String,
+    percent: String,
+    baseRate: Boolean = false,
+): RuleId = withDatabase {
+    db.cashbackRuleQueries.insert(
+        bankId = bank.value,
+        month = month.toMonthCode(),
+        categoryIdentity = identity,
+        categoryId = categoryId,
+        displayName = displayName,
+        recognizedName = null,
+        percent = percent,
+        upTo = false,
+        baseRate = baseRate,
+        source = RuleSource.IMPORT.dbValue,
+    )
+    RuleId(db.cashbackRuleQueries.lastInsertedId().executeAsOne())
+}
+
+/** The overview as readable lines: each group as `title: bank percent[*], ...` (`*` marks best). */
+fun MonthOverview.summary(): List<String> = groups.map { group ->
+    group.title + ": " + group.lines.joinToString { line ->
+        "${line.bank.name} ${line.percent}" + if (line.best) "*" else ""
+    }
+}
+
+/** The titles of the overview's groups, in order. */
+fun MonthOverview.titles(): List<String> = groups.map { it.title }

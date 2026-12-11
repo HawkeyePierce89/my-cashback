@@ -76,6 +76,7 @@ overview:
 SELECT
     bank.id AS bank_id,
     bank.name AS bank_name,
+    bank.last_used AS bank_last_used,
     cashback_rule.id AS rule_id,
     cashback_rule.category_identity,
     cashback_rule.category_id,

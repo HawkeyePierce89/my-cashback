@@ -485,7 +485,7 @@ An empty entry list clears that bank's month.
 - Create: `data/src/commonMain/kotlin/ws/karmanov/mycashback/data/Overview.kt` (`MonthOverview`, `CategoryGroup`, `OverviewLine`, and the internal builder)
 - Modify: `data/src/commonMain/kotlin/ws/karmanov/mycashback/data/CashbackStore.kt` (`overview`)
 - Create: `data/src/commonTest/kotlin/ws/karmanov/mycashback/data/OverviewTest.kt`, `OverviewSearchTest.kt`, `OverviewFlowTest.kt`
-- [ ] Implement the overview query (`bank LEFT JOIN cashback_rule` for the month) and the pure builder:
+- [x] Implement the overview query (`bank LEFT JOIN cashback_rule` for the month) and the pure builder:
   - display-name resolution;
   - the base-rate group first;
   - unknown groups by key, titled from the lowest bank id;
@@ -496,7 +496,7 @@ An empty entry list clears that bank's month.
 
   Build the flow as `flow { ensureOpen(); emitAll(query.asFlow().mapToList(dispatcher).map(builder)) }.flowOn(dispatcher)`.
 
-- [ ] Write the tests:
+- [x] Write the tests:
   - display names resolved from the dictionary: a row inserted directly with a stale display name for `taxi` shows "Такси", and a row with a retired id shows its stored name;
   - percent ordering with fractions, and the bank-name tie-break;
   - ties for best: all tied lines are best and the next line is not;
@@ -504,14 +504,14 @@ An empty entry list clears that bank's month.
   - Russian alphabetical group order with "ё";
   - unknown keys from two banks form one group whose title comes from the lowest bank id;
   - `banksWithoutRules`.
-- [ ] Write the search tests:
+- [x] Write the search tests:
   - "кафе" finds "Кафе и рестораны";
   - "продукты" finds "Супермаркеты" by alias;
   - "ЁЛ" is folded;
   - a query that matches one member's name keeps the whole unknown group;
   - an empty query means no filter.
-- [ ] Write the flow tests: the flow re-emits after a saved import, a manual add, a manual update, a rule delete, a bank rename, a bank delete and `deletePastMonths`, and each emission reflects the change.
-- [ ] Run `./gradlew :data:allTests`. It must pass before task 9.
+- [x] Write the flow tests: the flow re-emits after a saved import, a manual add, a manual update, a rule delete, a bank rename, a bank delete and `deletePastMonths`, and each emission reflects the change.
+- [x] Run `./gradlew :data:allTests`. It must pass before task 9.
 
 ### Task 9: Wire `:data` into the apps
 

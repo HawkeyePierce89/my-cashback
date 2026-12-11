@@ -236,6 +236,25 @@ class CashbackStore internal constructor(
         return withDatabase { db.cashbackRuleQueries.monthsAmong(months).executeAsList().map(::monthFromCode).toSet() }
     }
 
+    /**
+     * The cashback rules of every bank for [month], grouped by category, filtered by [query].
+     *
+     * Built from one query, `bank LEFT JOIN cashback_rule` for the month, so it re-emits after any
+     * change to banks or rules: imports, manual rules, rule and bank deletes, renames and cleanup.
+     * Grouping, ordering and search run on the store dispatcher.
+     *
+     * A group matches [query] when the folded query (lower-cased, `ё` as `е`, whitespace collapsed
+     * and trimmed) is a substring of its folded title, of a dictionary alias of its category, or,
+     * for an unknown category, of a member's stored name. A matching group is kept whole; a blank
+     * query keeps every group. [MonthOverview.banksWithoutRules] is never filtered.
+     */
+    fun overview(month: YearMonth, query: String = ""): Flow<MonthOverview> {
+        val code = month.toMonthCode()
+        return queryFlow { db.cashbackRuleQueries.overview(code) }
+            .map { rows -> buildOverview(month, rows, query) }
+            .flowOn(dispatcher)
+    }
+
     /** The recency counter, which every successful import and manual rule increments. For tests. */
     internal suspend fun recencyCounterValue(): Long =
         withDatabase { db.recencyCounterQueries.recencyCounterValue().executeAsOne() }
