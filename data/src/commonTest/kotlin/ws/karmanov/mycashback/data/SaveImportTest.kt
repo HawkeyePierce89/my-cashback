@@ -26,9 +26,9 @@ class SaveImportTest {
         val rules = store.rules(bank.id, CURRENT)
         assertEquals(
             listOf(
-                StoredRule(rules[0].id, "id:base_rate", "base_rate", "Всё остальное", "Все покупкки", "1", false, true, RuleSource.IMPORT),
-                StoredRule(rules[1].id, "id:taxi", "taxi", "Такси", "ТаКсИ", "5", true, false, RuleSource.IMPORT),
-                StoredRule(
+                StoredRuleSnapshot(rules[0].id, "id:base_rate", "base_rate", "Всё остальное", "Все покупкки", "1", false, true, RuleSource.IMPORT),
+                StoredRuleSnapshot(rules[1].id, "id:taxi", "taxi", "Такси", "ТаКсИ", "5", true, false, RuleSource.IMPORT),
+                StoredRuleSnapshot(
                     rules[2].id, "key:лунные прогулки", null, "Лунные прогулки", "Лунные прогулки", "4", false, false,
                     RuleSource.IMPORT,
                 ),
@@ -199,7 +199,7 @@ data class Snapshot(
     val banks: List<Bank>,
     val counter: Long,
     val lastUsed: List<Long>,
-    val rules: List<List<StoredRule>>,
+    val rules: List<List<StoredRuleSnapshot>>,
 ) {
     companion object {
         suspend fun of(store: CashbackStore, vararg banks: Bank): Snapshot = Snapshot(

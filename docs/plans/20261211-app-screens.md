@@ -283,18 +283,18 @@ The editor and confirmation holders observe `session.currentMonth`.
 - Modify: `data/src/commonTest/kotlin/ws/karmanov/mycashback/data/TestStore.kt`, `SaveImportTest.kt`, `ManualRuleTest.kt` (test DTO rename)
 - Create: `data/src/commonTest/kotlin/ws/karmanov/mycashback/data/StoreReadsTest.kt`
 
-- [ ] rename the existing test DTO `StoredRule` in `TestStore.kt` to `StoredRuleSnapshot`, so it no longer clashes with the new public type. Keep its fields as they are: `id`, the raw `identity` string, `categoryId`, `displayName`, `recognizedName`, the raw stored `percent` string, `upTo`, `baseRate` and `source`. Update the `rules(bank, month)` helper to return it, and update every construction and assertion in `SaveImportTest` and `ManualRuleTest`. The existing tests must pass unchanged in meaning.
-- [ ] add the public `StoredRule` and the reads `rule(id)`, `bank(id)` (flow), `bankRules(bankId, month)` (flow) and `ruleAt(bankName, month, category)`. Every read skips rules with an unparseable stored percent.
-- [ ] add `monthsWithRulesFlow(currentMonth, bankId?)`. It re-emits after writes, deletes and cleanup.
-- [ ] add the public factory `createCashbackStore(openDriver, dispatcher)` in commonMain, with KDoc saying it is for tests and custom hosts
-- [ ] write tests for every read:
+- [x] rename the existing test DTO `StoredRule` in `TestStore.kt` to `StoredRuleSnapshot`, so it no longer clashes with the new public type. Keep its fields as they are: `id`, the raw `identity` string, `categoryId`, `displayName`, `recognizedName`, the raw stored `percent` string, `upTo`, `baseRate` and `source`. Update the `rules(bank, month)` helper to return it, and update every construction and assertion in `SaveImportTest` and `ManualRuleTest`. The existing tests must pass unchanged in meaning.
+- [x] add the public `StoredRule` and the reads `rule(id)`, `bank(id)` (flow), `bankRules(bankId, month)` (flow) and `ruleAt(bankName, month, category)`. Every read skips rules with an unparseable stored percent.
+- [x] add `monthsWithRulesFlow(currentMonth, bankId?)`. It re-emits after writes, deletes and cleanup.
+- [x] add the public factory `createCashbackStore(openDriver, dispatcher)` in commonMain, with KDoc saying it is for tests and custom hosts
+- [x] write tests for every read:
   - flow re-emission after a save, a delete, a rename, a bank delete and `deletePastMonths`;
   - `bankRules` ordering;
   - `ruleAt` for a known category, for free text that resolves to a known category, and for an unknown name;
   - `monthsWithRulesFlow` for all banks and for one bank;
   - `rule` of a missing id gives `RuleNotFound`
-- [ ] confirm `verifySqlDelightMigration` still passes (no schema change)
-- [ ] run `./gradlew allTests` - must pass before task 4
+- [x] confirm `verifySqlDelightMigration` still passes (no schema change)
+- [x] run `./gradlew allTests` - must pass before task 4
 
 ### Task 4: Atomic rule edit
 

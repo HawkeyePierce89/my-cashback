@@ -69,6 +69,20 @@ internal fun CategoryChoice.toNewRule(percent: Percent, upTo: Boolean): NewRule 
     }
 }
 
+/**
+ * The identity a rule saved for this choice gets, or null when no rule can be saved for it: a
+ * [CategoryChoice.Known] id that is not in the dictionary, or free text that resolves to
+ * [CategoryResolution.Empty]. Agrees with [toNewRule].
+ */
+internal fun CategoryChoice.identityOrNull(): CategoryIdentity? = when (this) {
+    is CategoryChoice.Known -> CategoryDictionary.byId(categoryId)?.let { CategoryIdentity.known(it.id) }
+    is CategoryChoice.FreeText -> when (val resolution = CategoryCatalog.resolve(text)) {
+        is CategoryResolution.Known -> CategoryIdentity.known(resolution.category.id)
+        is CategoryResolution.New -> CategoryIdentity.unknown(resolution.key)
+        CategoryResolution.Empty -> null
+    }
+}
+
 private fun knownManualRule(category: Category, percent: Percent, upTo: Boolean) = NewRule(
     identity = CategoryIdentity.known(category.id),
     categoryId = category.id,

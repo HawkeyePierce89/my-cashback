@@ -66,11 +66,6 @@ deleteBefore:
 DELETE FROM cashback_rule
 WHERE month < :month;
 
-monthsAmong:
-SELECT DISTINCT month
-FROM cashback_rule
-WHERE month IN :months;
-
 -- Every bank with its rules for the month; a bank without rules appears once with null rule columns.
 overview:
 SELECT
@@ -88,3 +83,38 @@ SELECT
 FROM bank
 LEFT JOIN cashback_rule
     ON cashback_rule.bank_id = bank.id AND cashback_rule.month = :month;
+
+-- One rule with its bank's name.
+selectWithBankById:
+SELECT cashback_rule.*, bank.name AS bank_name
+FROM cashback_rule
+JOIN bank ON bank.id = cashback_rule.bank_id
+WHERE cashback_rule.id = :id;
+
+-- A bank's rules for a month, each with the bank's name.
+selectWithBankForBankMonth:
+SELECT cashback_rule.*, bank.name AS bank_name
+FROM cashback_rule
+JOIN bank ON bank.id = cashback_rule.bank_id
+WHERE cashback_rule.bank_id = :bankId AND cashback_rule.month = :month;
+
+-- The rule that occupies a bank's month and category identity, with the bank's name.
+selectWithBankForBankMonthIdentity:
+SELECT cashback_rule.*, bank.name AS bank_name
+FROM cashback_rule
+JOIN bank ON bank.id = cashback_rule.bank_id
+WHERE cashback_rule.bank_id = :bankId
+    AND cashback_rule.month = :month
+    AND cashback_rule.category_identity = :categoryIdentity;
+
+-- The month and the stored percent of every rule in the given months, so unreadable rules can be skipped.
+monthPercentsAmong:
+SELECT month, percent
+FROM cashback_rule
+WHERE month IN :months;
+
+-- As monthPercentsAmong, for one bank.
+monthPercentsAmongForBank:
+SELECT month, percent
+FROM cashback_rule
+WHERE bank_id = :bankId AND month IN :months;

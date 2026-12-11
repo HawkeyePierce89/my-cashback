@@ -108,7 +108,7 @@ fun entry(name: String, percent: String, upTo: Boolean = false): ImportedEntry {
 }
 
 /** A stored rule as the tests compare it. */
-data class StoredRule(
+data class StoredRuleSnapshot(
     val id: RuleId,
     val identity: String,
     val categoryId: String?,
@@ -121,14 +121,14 @@ data class StoredRule(
 )
 
 /** Every rule of [bank] in [month], in insertion order. */
-suspend fun CashbackStore.rules(bank: BankId, month: YearMonth): List<StoredRule> = withDatabase {
+suspend fun CashbackStore.rules(bank: BankId, month: YearMonth): List<StoredRuleSnapshot> = withDatabase {
     db.cashbackRuleQueries.overview(month.toMonthCode()).executeAsList()
         .filter { it.bank_id == bank.value }
         .mapNotNull { it.rule_id }
         .sorted()
         .map { id ->
             val row = db.cashbackRuleQueries.selectById(id).executeAsOne()
-            StoredRule(
+            StoredRuleSnapshot(
                 id = RuleId(row.id),
                 identity = row.category_identity,
                 categoryId = row.category_id,

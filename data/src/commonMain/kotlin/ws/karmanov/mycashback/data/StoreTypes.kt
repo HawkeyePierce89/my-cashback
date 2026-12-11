@@ -2,6 +2,7 @@ package ws.karmanov.mycashback.data
 
 import kotlin.jvm.JvmInline
 import kotlinx.datetime.YearMonth
+import ws.karmanov.mycashback.core.parser.Percent
 
 /** The database id of a [Bank]. Ids are never reused, even after the bank is deleted. */
 @JvmInline
@@ -36,6 +37,30 @@ enum class RuleSource(internal val dbValue: String) {
             entries.firstOrNull { it.dbValue == value } ?: error("Unknown rule source: $value")
     }
 }
+
+/**
+ * A cashback rule as the store holds it.
+ *
+ * @property categoryId the dictionary id, or null for a category the user named and the dictionary
+ *   does not know.
+ * @property displayName the dictionary display name of a known category; for an unknown category (or
+ *   a known id no longer in the dictionary) the stored display name.
+ * @property recognizedName the name OCR read from the screenshot, for an imported rule; null for a
+ *   rule entered by hand.
+ * @property baseRate whether this is the base rate "Всё остальное".
+ */
+data class StoredRule(
+    val id: RuleId,
+    val bank: Bank,
+    val month: YearMonth,
+    val categoryId: String?,
+    val displayName: String,
+    val recognizedName: String?,
+    val percent: Percent,
+    val upTo: Boolean,
+    val baseRate: Boolean,
+    val source: RuleSource,
+)
 
 /** The category a manual rule applies to. */
 sealed class CategoryChoice {

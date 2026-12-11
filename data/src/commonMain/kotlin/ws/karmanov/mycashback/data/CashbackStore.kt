@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.YearMonth
 import kotlinx.datetime.plusMonth
+import ws.karmanov.mycashback.core.category.CategoryDictionary
 import ws.karmanov.mycashback.core.importing.ImportedEntry
 import ws.karmanov.mycashback.core.parser.Percent
 import ws.karmanov.mycashback.data.db.CashbackDatabase
@@ -27,7 +28,8 @@ import ws.karmanov.mycashback.data.db.Bank as BankRow
  * Construction does no I/O. The database is opened by the first operation (a suspend call or the
  * first collection of a flow), on [dispatcher], exactly once.
  *
- * Create it with the platform factory `createCashbackStore`.
+ * Create it with the platform factory `createCashbackStore`, or, in tests and custom hosts, with the
+ * common [createCashbackStore] that takes a driver.
  *
  * @param openDriver builds the platform driver. Called once, on [dispatcher].
  * @param dispatcher every database access runs on it; the platform factories pass `Dispatchers.IO`.
@@ -237,10 +239,75 @@ class CashbackStore internal constructor(
         }
     }
 
-    /** Which of [currentMonth] and the month after it have at least one rule of any bank. */
+    /**
+     * Which of [currentMonth] and the month after it have at least one readable rule of any bank. A
+     * rule whose stored percent [Percent.parse] rejects does not count.
+     */
     suspend fun monthsWithRules(currentMonth: YearMonth): Set<YearMonth> {
-        val months = listOf(currentMonth, currentMonth.plusMonth()).map { it.toMonthCode() }
-        return withDatabase { db.cashbackRuleQueries.monthsAmong(months).executeAsList().map(::monthFromCode).toSet() }
+        val months = writableMonthCodes(currentMonth)
+        return withDatabase { db.cashbackRuleQueries.monthPercentsAmong(months, ::MonthPercent).executeAsList().readableMonths() }
+    }
+
+    /**
+     * Which of [currentMonth] and the month after it have at least one readable rule, of bank
+     * [bankId] or, when it is null, of any bank. A rule whose stored percent [Percent.parse] rejects
+     * does not count. Re-emits after every change to rules: imports, manual rules, edits, deletes,
+     * bank deletes and cleanup.
+     */
+    fun monthsWithRulesFlow(currentMonth: YearMonth, bankId: BankId? = null): Flow<Set<YearMonth>> {
+        val months = writableMonthCodes(currentMonth)
+        val rows = if (bankId == null) {
+            queryFlow { db.cashbackRuleQueries.monthPercentsAmong(months, ::MonthPercent) }
+        } else {
+            queryFlow { db.cashbackRuleQueries.monthPercentsAmongForBank(bankId.value, months, ::MonthPercent) }
+        }
+        return rows.map { it.readableMonths() }.flowOn(dispatcher)
+    }
+
+    /**
+     * Rule [id] with its bank. Fails with [StoreError.RuleNotFound] when there is no such rule or its
+     * stored percent [Percent.parse] rejects.
+     */
+    suspend fun rule(id: RuleId): StoreResult<StoredRule> {
+        val rule = withDatabase { db.cashbackRuleQueries.selectWithBankById(id.value, ::RuleWithBankRow).executeAsOneOrNull() }
+            ?.toStoredRule()
+        return if (rule != null) StoreResult.Ok(rule) else StoreResult.Err(StoreError.RuleNotFound(id))
+    }
+
+    /** Bank [id], or null when there is no such bank. Re-emits when the bank is renamed or deleted. */
+    fun bank(id: BankId): Flow<Bank?> =
+        queryFlow { db.bankQueries.selectById(id.value) }
+            .map { rows -> rows.firstOrNull()?.toBank() }
+            .flowOn(dispatcher)
+
+    /**
+     * The readable rules of bank [bankId] for [month]: the base rate first, then by display name in
+     * Russian order, then by id. A rule whose stored percent [Percent.parse] rejects is skipped.
+     * Re-emits after every change to the bank or its rules; an unknown bank gives an empty list.
+     */
+    fun bankRules(bankId: BankId, month: YearMonth): Flow<List<StoredRule>> {
+        val code = month.toMonthCode()
+        return queryFlow { db.cashbackRuleQueries.selectWithBankForBankMonth(bankId.value, code, ::RuleWithBankRow) }
+            .map { rows -> rows.mapNotNull { it.toStoredRule() }.sortedWith(STORED_RULE_ORDER) }
+            .flowOn(dispatcher)
+    }
+
+    /**
+     * The rule that a save of [category] for bank [bankName] (compared by match key) in [month] would
+     * replace: the rule with the same category identity, resolved exactly as [saveManualRule] does.
+     * Null when the bank or the rule does not exist, when the category cannot be saved (an id not in
+     * the dictionary, blank free text), or when the rule's stored percent [Percent.parse] rejects.
+     */
+    suspend fun ruleAt(bankName: String, month: YearMonth, category: CategoryChoice): StoredRule? {
+        val name = bankDisplayName(bankName)
+        if (name.isEmpty()) return null
+        val identity = category.identityOrNull() ?: return null
+        return withDatabase {
+            val bank = db.bankQueries.selectByMatchKey(bankMatchKey(name)).executeAsOneOrNull() ?: return@withDatabase null
+            db.cashbackRuleQueries
+                .selectWithBankForBankMonthIdentity(bank.id, month.toMonthCode(), identity.value, ::RuleWithBankRow)
+                .executeAsOneOrNull()
+        }?.toStoredRule()
     }
 
     /**
@@ -267,11 +334,80 @@ class CashbackStore internal constructor(
         withDatabase { db.recencyCounterQueries.recencyCounterValue().executeAsOne() }
 }
 
+/**
+ * Creates a store on any driver: for tests (an in-memory driver) and custom hosts. The apps use the
+ * platform factory instead.
+ *
+ * Does no I/O. [openDriver] is called once, on [dispatcher], by the store's first operation. A driver
+ * that leaves `PRAGMA user_version` at 0 gets the current schema created; any other driver must create
+ * or migrate the schema itself, as the platform drivers do.
+ *
+ * @param dispatcher every database access runs on it.
+ */
+fun createCashbackStore(openDriver: () -> SqlDriver, dispatcher: CoroutineDispatcher): CashbackStore =
+    CashbackStore(openDriver, dispatcher)
+
 /** The driver and the generated database, once opened. */
 internal class OpenDatabase(
     val driver: SqlDriver,
     val db: CashbackDatabase,
 )
+
+/** The month codes of [currentMonth] and the month after it: the months the store can write. */
+private fun writableMonthCodes(currentMonth: YearMonth): List<Long> =
+    listOf(currentMonth, currentMonth.plusMonth()).map { it.toMonthCode() }
+
+/** A row of the `monthPercentsAmong*` queries; its constructor is their row mapper. */
+private class MonthPercent(val month: Long, val percent: String)
+
+/** The months of the rows whose stored percent [Percent.parse] accepts. */
+private fun List<MonthPercent>.readableMonths(): Set<YearMonth> =
+    filter { Percent.parse(it.percent) != null }.mapTo(HashSet()) { monthFromCode(it.month) }
+
+/**
+ * A rule row joined with its bank's name, in the column order of the `selectWithBank*` queries, so
+ * its constructor is their row mapper.
+ */
+private class RuleWithBankRow(
+    val id: Long,
+    val bankId: Long,
+    val month: Long,
+    val categoryIdentity: String,
+    val categoryId: String?,
+    val displayName: String,
+    val recognizedName: String?,
+    val percent: String,
+    val upTo: Boolean,
+    val baseRate: Boolean,
+    val source: String,
+    val bankName: String,
+)
+
+/**
+ * The rule of this row, or null when its stored percent [Percent.parse] rejects. A known category
+ * still in the dictionary takes its dictionary display name, as the overview does.
+ */
+private fun RuleWithBankRow.toStoredRule(): StoredRule? {
+    val parsed = Percent.parse(percent) ?: return null
+    return StoredRule(
+        id = RuleId(id),
+        bank = Bank(BankId(bankId), bankName),
+        month = monthFromCode(month),
+        categoryId = categoryId,
+        displayName = categoryId?.let { CategoryDictionary.byId(it)?.displayName } ?: displayName,
+        recognizedName = recognizedName,
+        percent = parsed,
+        upTo = upTo,
+        baseRate = baseRate,
+        source = RuleSource.fromDb(source),
+    )
+}
+
+/** The order of [CashbackStore.bankRules]: the base rate first, then Russian display name order, then id. */
+private val STORED_RULE_ORDER: Comparator<StoredRule> =
+    compareByDescending<StoredRule> { it.baseRate }
+        .thenBy(RussianOrder) { it.displayName }
+        .thenBy { it.id.value }
 
 /** Bank order of [CashbackStore.banks]: recency descending, then Russian name order, then id. */
 private val BANK_ORDER: Comparator<BankRow> =

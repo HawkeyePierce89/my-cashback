@@ -14,7 +14,7 @@ class ManualRuleTest {
         val bank = store.bankNamed("Альфа")
         assertEquals("Альфа", bank.name)
         assertEquals(
-            listOf(StoredRule(id, "id:taxi", "taxi", "Такси", null, "5", true, false, RuleSource.MANUAL)),
+            listOf(StoredRuleSnapshot(id, "id:taxi", "taxi", "Такси", null, "5", true, false, RuleSource.MANUAL)),
             store.rules(bank.id, CURRENT),
         )
     }
@@ -47,7 +47,7 @@ class ManualRuleTest {
         ).ok()
         assertEquals(
             listOf(
-                StoredRule(id, "key:лунные прогулки", null, "Лунные прогулки", null, "4.5", false, false, RuleSource.MANUAL),
+                StoredRuleSnapshot(id, "key:лунные прогулки", null, "Лунные прогулки", null, "4.5", false, false, RuleSource.MANUAL),
             ),
             store.rules(store.bankNamed("Альфа").id, YearMonth(2027, 1)),
         )
@@ -58,7 +58,7 @@ class ManualRuleTest {
         val store = testStore()
         val id = store.saveManualRule("Альфа", CURRENT, CURRENT, CategoryChoice.FreeText("кафе"), pct("7"), false).ok()
         assertEquals(
-            listOf(StoredRule(id, "id:restaurants", "restaurants", "Кафе и рестораны", null, "7", false, false, RuleSource.MANUAL)),
+            listOf(StoredRuleSnapshot(id, "id:restaurants", "restaurants", "Кафе и рестораны", null, "7", false, false, RuleSource.MANUAL)),
             store.rules(store.bankNamed("Альфа").id, CURRENT),
         )
     }
