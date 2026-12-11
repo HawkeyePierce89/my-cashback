@@ -144,18 +144,18 @@ All of this stage stays inside `:core`, which remains pure Kotlin. There are thr
 **Files:**
 - Create: `core/src/commonMain/kotlin/ws/karmanov/mycashback/core/category/CategoryNormalizer.kt`
 - Create: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/category/CategoryNormalizerTest.kt`
-- [ ] Define the types:
+- [x] Define the types:
   - `enum class MatchKind { EXACT, TOLERANT, UNKNOWN }`;
   - `data class NormalizedName(category: Category?, displayName: String, recognizedName: String, key: String, match: MatchKind)`, where `key` is `categoryKey(recognizedName)`.
-- [ ] Exact match: alias-index lookup by `categoryKey`.
-- [ ] Tolerant match, as in Architecture decisions:
+- [x] Exact match: alias-index lookup by `categoryKey`.
+- [x] Tolerant match, as in Architecture decisions:
   - per-position word Levenshtein, reusing the internal `editDistance`;
   - allowance by L: 0 for L < 6, 1 for 6..11, 2 for ≥ 12;
   - unique-best-category rule; a tie means unknown.
   - Named constants: `TOLERANCE_SHORT_MAX_LETTERS = 5`, `TOLERANCE_MEDIUM_MAX_LETTERS = 11`, and the allowances.
-- [ ] Known category: `displayName` = the dictionary display name; `recognizedName` is kept as is.
-- [ ] Unknown category: the case-noise display repair (2–4-letter all-caps words kept, first letter capitalised). Without case noise the name is displayed exactly as recognised.
-- [ ] Tests:
+- [x] Known category: `displayName` = the dictionary display name; `recognizedName` is kept as is.
+- [x] Unknown category: the case-noise display repair (2–4-letter all-caps words kept, first letter capitalised). Without case noise the name is displayed exactly as recognised.
+- [x] Tests:
   - every required merge and non-merge through `normalize`;
   - "ИсКкусство" → art (TOLERANT);
   - "Медицинскне клиники" → medicine (TOLERANT);
@@ -168,7 +168,7 @@ All of this stage stays inside `:core`, which remains pure Kotlin. There are thr
   - display repair of unknown names: "ТаКсИ сЕрвис" → "Такси сервис"; "ЖКХ и ТВ ПлюС" keeps ЖКХ/ТВ; "КАфЕ И Бар" → "Кафе и бар";
   - unknown names without case noise stay exactly as recognised: "Туту Отели" and the all-caps "ЗОЛОТОЕ ЯБЛОКО" (assert both are UNKNOWN first);
   - "ВСЕ ДЛЯ ДОМА" is an EXACT match of the alias "Всё для дома": category home_goods, displayName "Товары для дома", recognizedName "ВСЕ ДЛЯ ДОМА".
-- [ ] Run `./gradlew :core:allTests :shared:allTests`. It must pass before task 3.
+- [x] Run `./gradlew :core:allTests :shared:allTests`. It must pass before task 3.
 
 ### Task 3: Parser classification hardening (generic words, limits, conditions, two-letter names)
 
