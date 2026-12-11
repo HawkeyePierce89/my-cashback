@@ -3,6 +3,7 @@ package ws.karmanov.mycashback.ui
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -192,6 +193,84 @@ class MainPathsUiTest {
         awaitNode(hasText("Пока нет ни одной категории кешбэка"))
         assertEquals(0, count(hasText("Выйти без сохранения?")))
         assertEquals(0, count(hasText("Проверьте категории")))
+    }
+
+    @Test
+    fun anImportFromTheHintIsPrefilledWithTheBank() = runComposeUiTest {
+        saveRule("Альфа", "taxi", "5")
+        // "Бета" has rules for January only, so the December overview lists it in the hint.
+        runBlocking {
+            val result = store.saveManualRule(
+                "Бета", YearMonth(2027, 1), december, CategoryChoice.Known("taxi"), Percent.parse("3")!!, upTo = false,
+            )
+            assertIs<StoreResult.Ok<*>>(result)
+        }
+        val source = FakeScreenshotSource(ScreenshotResult.Pages(realPages("rows-selectable", "vision")))
+        setContent { App(AppContainer(store, clock, screenshotSource = source)) }
+        awaitNode(hasContentDescription("Добавить категории для банка Бета"))
+
+        onNodeWithContentDescription("Добавить категории для банка Бета").performClick()
+        awaitNode(hasText("Из скриншотов"))
+        onNodeWithText("Из скриншотов").performClick()
+        awaitNode(hasText("Проверьте категории"))
+        onNodeWithTag(EditorTags.BANK).assert(hasText("Бета"))
+
+        awaitNode(hasTestTag(EditorTags.SAVE) and isEnabled())
+        onNodeWithTag(EditorTags.SAVE).performClick()
+        awaitGone(hasText("Проверьте категории"))
+        assertTrue(rulesOf("Бета").isNotEmpty(), "the import was saved for the prefilled bank and month")
+    }
+
+    @Test
+    fun aDeliveredImportSavedOverADirtyEditorReturnsToTheEditor() = runComposeUiTest {
+        val pages = realPages("rows-selectable", "vision")
+        val source = FakeScreenshotSource()
+        setContent { App(AppContainer(store, clock, screenshotSource = source)) }
+        awaitNode(hasText("Пока нет ни одной категории кешбэка"))
+        onNodeWithTag(OverviewTags.ADD).performClick()
+        awaitNode(hasText("Вручную"))
+        onNodeWithText("Вручную").performClick()
+        awaitNode(hasText("Новое правило"))
+        onNodeWithTag(EditorTags.BANK).performTextInput("Альфа")
+
+        source.deliver(pages)
+        awaitNode(hasText("Проверьте категории"))
+        onNodeWithTag(EditorTags.BANK).performTextInput("Тестбанк")
+        awaitNode(hasTestTag(EditorTags.SAVE) and isEnabled())
+        onNodeWithTag(EditorTags.SAVE).performClick()
+
+        awaitGone(hasText("Проверьте категории"))
+        awaitNode(hasText("Новое правило"))
+        onNodeWithTag(EditorTags.BANK).assert(hasText("Альфа"))
+        assertTrue(rulesOf("Тестбанк").isNotEmpty())
+    }
+
+    @Test
+    fun aConfirmationSavedWhileADeliveredImportOpensDoesNotComeBack() = runComposeUiTest {
+        val pages = realPages("rows-selectable", "vision")
+        val source = FakeScreenshotSource(ScreenshotResult.Pages(pages))
+        setContent { App(AppContainer(store, clock, screenshotSource = source)) }
+        openConfirmation()
+        onNodeWithTag(EditorTags.BANK).performTextInput("Тестбанк")
+        awaitNode(hasTestTag(EditorTags.SAVE) and isEnabled())
+
+        // The clock stands still, so the saving confirmation is still composed (and collecting) while
+        // the delivered one opens over it and the save finishes underneath.
+        mainClock.autoAdvance = false
+        onNodeWithTag(EditorTags.SAVE).performClick()
+        source.deliver(pages)
+        waitUntil(timeoutMillis = 10_000) { rulesOf("Тестбанк").isNotEmpty() }
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        mainClock.autoAdvance = true
+
+        awaitNode(hasText("Проверьте категории"))
+        waitUntil(timeoutMillis = 10_000) { count(hasContentDescription("Назад")) == 1 }
+        assertEquals(0, count(hasText("Тестбанк")), "the delivered confirmation is on top")
+        onNodeWithContentDescription("Назад").performClick()
+
+        // Leaving the delivered one goes back to the overview, not to the saved confirmation.
+        awaitNode(hasText("Декабрь 2026"))
+        awaitGone(hasText("Проверьте категории"))
     }
 
     /** From the empty overview: "add", then "from screenshots", up to the confirmation screen. */

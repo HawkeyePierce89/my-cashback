@@ -5,7 +5,6 @@ package ws.karmanov.mycashback.ui.banks
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,7 +17,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.YearMonth
@@ -110,18 +108,19 @@ class BankDetailHolder(
     /** The screen state. */
     val state: StateFlow<BankDetailState> = _state.asStateFlow()
 
-    private val _events = Channel<BankDetailEvent>(Channel.BUFFERED)
+    private val outcome = MutableStateFlow<BankDetailEvent?>(null)
 
-    /** One-off outcomes for the screen. Single consumer. */
-    val events: Flow<BankDetailEvent> = _events.receiveAsFlow()
+    /**
+     * The outcome of the screen, once there is one. It is set once and kept for the life of the
+     * holder, so a collector that starts later (the screen comes back on top) still gets it.
+     */
+    val events: Flow<BankDetailEvent> = outcome.filterNotNull()
 
     /** The month the user picked; null follows the current month. */
     private val selectedMonth = MutableStateFlow<YearMonth?>(null)
 
     /** The shown month as last resolved, null before the first resolution. */
     private val shownMonth = MutableStateFlow<YearMonth?>(null)
-
-    private var closed = false
 
     init {
         store.bank(bankId)
@@ -271,9 +270,7 @@ class BankDetailHolder(
         }
 
     private fun close() {
-        if (closed) return
-        closed = true
-        _events.trySend(BankDetailEvent.Closed)
+        outcome.compareAndSet(null, BankDetailEvent.Closed)
     }
 
     private fun reportFailure() {

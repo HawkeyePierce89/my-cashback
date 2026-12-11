@@ -63,7 +63,7 @@ fun RuleEditorScreen(holder: RuleEditorHolder) {
             }
         }
     }
-    if (pickerOpen) {
+    if (pickerOpen && !state.saving) {
         CategoryPickerSheet(
             picker = state.category,
             onTextChange = holder::onCategoryTextChange,
@@ -93,11 +93,13 @@ private fun EditorFields(
                 TextButton(onClick = holder::saveAsNew) { Text(stringResource(Res.string.editor_save_as_new)) }
             }
         }
-        BankInput(state.bank, holder::onBankChange, holder::pickBank, Modifier.fillMaxWidth())
-        MonthInput(state.month, holder::pickMonth)
-        CategoryInput(state.category, onClick = onOpenPicker)
-        PercentInput(state.percent, holder::onPercentChange, Modifier.fillMaxWidth())
-        UpToSwitch(state.upTo, holder::setUpTo, Modifier.fillMaxWidth())
+        // While a save runs the inputs are locked: the save writes the values taken when it started.
+        val editable = !state.saving
+        BankInput(state.bank, holder::onBankChange, holder::pickBank, Modifier.fillMaxWidth(), enabled = editable)
+        MonthInput(state.month, holder::pickMonth, enabled = editable)
+        CategoryInput(state.category, onClick = onOpenPicker, enabled = editable)
+        PercentInput(state.percent, holder::onPercentChange, Modifier.fillMaxWidth(), enabled = editable)
+        UpToSwitch(state.upTo, holder::setUpTo, Modifier.fillMaxWidth(), enabled = editable)
         state.replaces?.let { other ->
             Notice(
                 stringResource(Res.string.editor_replaces, other.displayName, percentText(other.percent, other.upTo)),

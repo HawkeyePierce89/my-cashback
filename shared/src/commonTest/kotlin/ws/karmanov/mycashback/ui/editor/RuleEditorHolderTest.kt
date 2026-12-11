@@ -426,6 +426,28 @@ class RuleEditorHolderTest {
         assertEquals("8", store.rulesOf("Альфа", december).single().percent.value)
     }
 
+    @Test
+    fun theSavedOutcomeIsKeptForALaterCollectorAndASecondSaveDoesNothing() = runTest {
+        // An import delivered during the save covers the editor, so the navigation collects the
+        // outcome only once the editor is back on top: it must still be there, and the new rule must
+        // not be added a second time.
+        val store = testStore()
+        val f = editor(store)
+        fill(f)
+        f.holder.save()
+        runCurrent()
+
+        assertEquals(RuleEditorEvent.Saved, f.holder.events.first())
+        f.holder.pickCategory(restaurants)
+        f.holder.save()
+        f.holder.requestLeave()
+        runCurrent()
+
+        assertFalse(f.state.saving)
+        assertEquals(listOf<RuleEditorEvent>(RuleEditorEvent.Saved), f.events)
+        assertEquals(listOf("taxi"), store.rulesOf("Альфа", december).map { it.categoryId })
+    }
+
     // --- Leaving ---
 
     @Test
@@ -461,6 +483,66 @@ class RuleEditorHolderTest {
         runCurrent()
         assertFalse(f.state.confirmLeave)
         assertEquals(listOf<RuleEditorEvent>(RuleEditorEvent.Leave), f.events)
+    }
+
+    @Test
+    fun leavingIsIgnoredWhileASaveRuns() = runTest {
+        // The write may already be committing: a "discard" must not close the editor as if nothing
+        // was saved. The save's own outcome decides the screen.
+        val dispatcher = HeldDispatcher(StandardTestDispatcher(testScheduler))
+        val store = testStore(dispatcher = dispatcher)
+        val f = editor(store)
+        fill(f)
+
+        dispatcher.hold()
+        f.holder.save()
+        runCurrent()
+        assertTrue(f.state.saving)
+
+        f.holder.requestLeave()
+        runCurrent()
+        assertFalse(f.state.confirmLeave)
+        f.holder.confirmLeave()
+        runCurrent()
+        assertEquals(emptyList(), f.events)
+
+        dispatcher.release()
+        runCurrent()
+        assertFalse(f.state.saving)
+        assertEquals(listOf<RuleEditorEvent>(RuleEditorEvent.Saved), f.events)
+        assertEquals(listOf("taxi"), store.rulesOf("Альфа", december).map { it.categoryId })
+    }
+
+    @Test
+    fun inputIsIgnoredWhileASaveRuns() = runTest {
+        // The save writes the values taken when it started and closes the editor on success: a
+        // change made meanwhile would be silently lost, so it must not be accepted at all.
+        val dispatcher = HeldDispatcher(StandardTestDispatcher(testScheduler))
+        val store = testStore(dispatcher = dispatcher)
+        val f = editor(store)
+        fill(f)
+
+        dispatcher.hold()
+        f.holder.save()
+        runCurrent()
+        assertTrue(f.state.saving)
+        val before = f.state
+
+        f.holder.onBankChange("Сбер")
+        f.holder.pickMonth(MonthChoice.NEXT)
+        f.holder.onCategoryTextChange("Рест")
+        f.holder.pickCategory(restaurants)
+        f.holder.onPercentChange("9")
+        f.holder.setUpTo(true)
+        f.holder.saveAsNew()
+        runCurrent()
+        assertEquals(before, f.state)
+
+        dispatcher.release()
+        runCurrent()
+        assertEquals(listOf<RuleEditorEvent>(RuleEditorEvent.Saved), f.events)
+        assertEquals("5", store.rulesOf("Альфа", december).single().percent.value)
+        assertTrue(store.rulesOf("Сбер", january).isEmpty())
     }
 
     @Test

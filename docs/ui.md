@@ -27,7 +27,7 @@ The start screen. It has no back arrow.
 - **Hint:** "Нет категорий на этот месяц:" with one chip per bank that has no rule in the shown month. The search does not filter it. Tapping a chip starts "add", prefilled with that bank and the shown month.
 - **Empty state:** when there are no banks at all, the screen explains that there are no cashback categories yet and offers "Добавить". The search, the month switch and the floating button are hidden. A bank without rules is not the empty state; it appears in the hint.
 - **"Добавить":** with a screenshot source, a dialog offers "Из скриншотов" and "Вручную". Without one, which is the case in both apps for now, it opens the manual editor directly.
-- After an import is saved, the app returns to the overview and shows the month it was saved for (`AppContainer.requestOverviewMonth`, consumed by the overview).
+- After an import is saved, the app returns to the overview and shows the month it was saved for (`AppContainer.requestOverviewMonth`, consumed by the overview). A delivered import can open over a rule editor or another confirmation; saving it returns to that draft instead, and the overview shows the saved month once the user gets back to it.
 
 ### Banks list and bank screen
 
@@ -76,7 +76,7 @@ The screen ("Проверьте категории") has:
   - a "Новая" marker for a category the dictionary does not know.
 - **"Добавить строку"**, which adds an empty, checked row.
 
-Saving is enabled when the bank is not blank, a month is selected, at least one row is checked, and every checked row has a category and a valid percent. Unchecked rows are not validated. Saving maps each checked row to a `ConfirmedEntry` and calls `saveImport` with those rows only (see [Saving an import](storage.md#saving-an-import)). A recognised entry starts as `ImportedEntry.toConfirmedEntry()`: `Known(categoryId)` for a known category, `FreeText(displayName)` otherwise, with the OCR name as `recognizedName`. A row the user edited stores the edited category. On success the pending import is dropped, and the app pops to the overview, which shows the saved month.
+Saving is enabled when the bank is not blank, a month is selected, at least one row is checked, and every checked row has a category and a valid percent. Unchecked rows are not validated. Saving maps each checked row to a `ConfirmedEntry` and calls `saveImport` with those rows only (see [Saving an import](storage.md#saving-an-import)). A recognised entry starts as `ImportedEntry.toConfirmedEntry()`: `Known(categoryId)` for a known category, `FreeText(displayName)` otherwise, with the OCR name as `recognizedName`. A row the user edited stores the edited category. On success the pending import is dropped, and the app pops to the overview, which shows the saved month. The pop stops at a rule editor or another confirmation under it, so a draft that a delivered import opened over is never dropped without its leave confirmation.
 
 If the process was restarted, the pending entries are gone. The screen then says the recognised data is no longer available, and saving is blocked.
 
@@ -90,7 +90,7 @@ The routes are `@Serializable` types for navigation-compose (`ui/app/AppNavigati
 | `Banks` | The banks list. |
 | `BankDetail(bankId)` | The bank screen. |
 | `RuleEditor(ruleId?, bankName?, month?)` | The editor: an edit of `ruleId`, or a new rule prefilled with `bankName` and `month` (ISO "2026-12"). |
-| `ImportConfirmation(importId)` | The confirmation of the entries kept in `PendingImports` under `importId`. |
+| `ImportConfirmation(importId, bankName?, month?)` | The confirmation of the entries kept in `PendingImports` under `importId`, prefilled with `bankName` and `month` (ISO "2026-12"). |
 
 ### Back handling
 
@@ -98,12 +98,15 @@ The routes are `@Serializable` types for navigation-compose (`ui/app/AppNavigati
 - On Android, system back and the back gesture, predictive back included, come from navigation-compose. The manifest sets `enableOnBackInvokedCallback`.
 - On iOS, Compose Multiplatform delivers the edge-swipe back gesture to the navigation host and to the screens' back handlers.
 - A pop only removes its own entry when that entry is on top, so a double tap or a repeated event never pops the screen below.
+- The navigation acts on a screen's outcome (`Saved`, `Leave`, `Closed`) only while that screen is on top (`OutcomeEffect`). The holder keeps the outcome, so a save that finishes while a delivered import is open over it closes the saved screen when the user gets back to it; it never resurfaces as a draft that could be saved again.
 
 The rule editor and the import confirmation must not lose input without asking. Both holders implement `LeaveGuarded`, and the `LeaveGuard` composable routes all three back paths through one holder action, `requestLeave()`. The three paths are the top-bar arrow, Android system back and gesture, and the iOS edge-swipe (through a back handler).
 
 - Without changes, the holder emits `Leave` at once.
 - With changes, it sets `confirmLeave`, and the screen shows "Выйти без сохранения?". "Выйти" calls `confirmLeave()`, which emits `Leave`. "Остаться" calls `cancelLeave()`, which keeps the input.
 - The screen pops only when it receives `Leave`. Nothing in `LeaveGuard` pops the back stack itself.
+- While a save runs, `requestLeave()` and `confirmLeave()` do nothing: the write may already be committing, so the save's own outcome (`Saved`, or an error that keeps the input) decides the screen. Leaving works again once a save fails.
+- While a save runs, the rule editor and the import confirmation also lock their inputs: the fields, the month segments, the category picker, the row checks, "remove" and "add row" are disabled, and the holders ignore every input intent (`addRow()` returns null). The save writes the values taken when it started and closes the screen on success, so a change made meanwhile would otherwise be silently lost.
 
 ## State holders
 
@@ -111,7 +114,7 @@ Each screen has a plain-Kotlin state holder with no Compose and no `ViewModel` i
 
 - `state: StateFlow<…State>`, which the screen renders;
 - intent methods, which the screen calls;
-- one-off `events` where the screen must act, such as `Saved`, `Leave` and `Closed`;
+- `events` where the screen must act, such as `Saved`, `Leave` and `Closed`: the outcome of the screen, set once and kept for the life of the holder, so a collector that starts later still gets it; once there is an outcome, the rule editor and the import confirmation ignore `save()`;
 - `UiMessage` values for the snackbar.
 
 Composables only render state and forward intents.
@@ -226,7 +229,7 @@ AppContainer(createCashbackStore(directory), SystemAppClock, screenshotSource = 
 
 With a non-null source, "Добавить" offers the choice between screenshots and manual entry, and `deliveredPages` is collected. With a null source, the import entry point is hidden.
 
-Known gap for the next stage: "Добавить" from the overview hint carries a bank and a month (`AddPrefill`), but only the manual branch of the chooser uses it. `ImportLauncher.pick()` and `Route.ImportConfirmation` carry no prefill, so an import started from the hint opens the confirmation with an empty bank and the default month. Pass the prefill through to the confirmation's `BankField` and `MonthField` (a prefilled month counts as picked by hand) when the source is added.
+"Добавить" from the overview hint carries a bank and a month (`AddPrefill`) into both branches: the manual editor, and through `Route.ImportConfirmation` the confirmation's bank and month fields (a prefilled month counts as picked by hand). "Enter by hand" after "nothing recognised" keeps it too. A delivered import has no prefill.
 
 ## Tests
 
@@ -240,7 +243,7 @@ The `:shared` tests run in `./gradlew allTests` (or `./gradlew :shared:allTests`
   The tests build stores with `testStore()` (an in-memory SQLite driver through the public `createCashbackStore(openDriver, dispatcher)`), the time with `FakeClock`, and imports with `FakeScreenshotSource`. A Gradle task embeds the real fixtures from `core/fixtures/real/`.
 - **Compose UI tests** (`shared/src/iosTest`) use `runComposeUiTest` on the iOS simulator, inside `iosSimulatorArm64Test`, which `allTests` runs. They drive the real `App(container)` with an in-memory store and a fake clock:
   - `AppShellUiTest` covers the start screen with text from resources, the banks list and the back arrow, and the foreground cleanup;
-  - `MainPathsUiTest` covers adding a rule by hand from the empty state, search and "Ничего не найдено", deleting a rule on the bank screen, confirming a real-fixture import, and the leave confirmation through the actual back arrow;
+  - `MainPathsUiTest` covers adding a rule by hand from the empty state, search and "Ничего не найдено", deleting a rule on the bank screen, confirming a real-fixture import, an import from the overview hint prefilled with its bank, a delivered import saved over a dirty editor returning to that editor, a confirmation saved while a delivered import opens over it not coming back, and the leave confirmation through the actual back arrow;
   - `StoreWiringTest` checks that the real iOS container factory opens the database lazily.
 
   The simulator is "iPhone 17" by default. Pass `-PiosSimulatorDevice="<device name>"` to use another one.

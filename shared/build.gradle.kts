@@ -18,6 +18,12 @@ val generateTestFixtures = tasks.register<GenerateTestFixtures>("generateTestFix
     outputDir.set(layout.buildDirectory.dir("generated/testFixtures/commonTest/kotlin"))
 }
 
+// Android lint reads the host-test sources, the generated fixtures included, without the task
+// dependency the compile tasks get from the source directory, so it is declared by hand.
+tasks.configureEach {
+    if (name.contains("lint", ignoreCase = true) && name.contains("HostTest")) dependsOn(generateTestFixtures)
+}
+
 kotlin {
     android {
         namespace = "ws.karmanov.mycashback.shared"

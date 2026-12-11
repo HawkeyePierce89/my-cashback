@@ -89,7 +89,8 @@ object OverviewTags {
  * search, the hint for banks without rules and the empty state.
  *
  * @param onOpenEditor opens the manual editor with a prefill.
- * @param onImport starts an import from screenshots; null when the app has no screenshot source.
+ * @param onImport starts an import from screenshots with a prefill for its confirmation; null when
+ *   the app has no screenshot source.
  */
 @Composable
 fun OverviewScreen(
@@ -97,7 +98,7 @@ fun OverviewScreen(
     onOpenBanks: () -> Unit,
     onOpenBank: (BankId) -> Unit,
     onOpenEditor: (AddPrefill) -> Unit,
-    onImport: (() -> Unit)?,
+    onImport: ((AddPrefill) -> Unit)?,
 ) {
     val state by holder.state.collectAsState()
     var chooser by remember { mutableStateOf<AddPrefill?>(null) }
@@ -149,7 +150,7 @@ fun OverviewScreen(
         AddChooser(
             onImport = {
                 chooser = null
-                onImport?.invoke()
+                onImport?.invoke(prefill)
             },
             onManual = {
                 chooser = null

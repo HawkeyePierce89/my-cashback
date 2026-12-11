@@ -5,6 +5,7 @@ package ws.karmanov.mycashback.ui.importing
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -31,6 +32,7 @@ import ws.karmanov.mycashback.ui.editor.PercentError
 import ws.karmanov.mycashback.ui.overview.MonthChoice
 import ws.karmanov.mycashback.ui.testing.FailingDriver
 import ws.karmanov.mycashback.ui.testing.FakeClock
+import ws.karmanov.mycashback.ui.testing.HeldDispatcher
 import ws.karmanov.mycashback.ui.testing.inMemoryDriver
 import ws.karmanov.mycashback.ui.testing.testStore
 import kotlin.test.Test
@@ -97,6 +99,8 @@ class ImportConfirmationHolderTest {
         store: CashbackStore,
         entries: List<ImportedEntry>? = sample,
         date: LocalDate = LocalDate(2026, 12, 10),
+        bankName: String? = null,
+        month: YearMonth? = null,
     ): Fixture {
         val clock = FakeClock(date)
         val session = AppSession(store, clock, backgroundScope)
@@ -104,7 +108,7 @@ class ImportConfirmationHolderTest {
         runCurrent()
         val pending = PendingImports()
         val importId = if (entries == null) 42L else pending.put(entries)
-        val holder = ImportConfirmationHolder(store, session, backgroundScope, pending, importId)
+        val holder = ImportConfirmationHolder(store, session, backgroundScope, pending, importId, bankName, month)
         val events = mutableListOf<ImportConfirmationEvent>()
         backgroundScope.launch { holder.events.toList(events) }
         runCurrent()
@@ -189,7 +193,7 @@ class ImportConfirmationHolderTest {
         runCurrent()
         assertEquals(listOf(tolerant, unknown, unselected), f.rows.map { it.id })
 
-        val added = f.holder.addRow()
+        val added = checkNotNull(f.holder.addRow())
         runCurrent()
         val row = f.rows.last()
         assertEquals(added, row.id)
@@ -207,7 +211,7 @@ class ImportConfirmationHolderTest {
     @Test
     fun addingAndRemovingARowLeavesTheImportUnchanged() = runTest {
         val f = confirmation(testStore())
-        val added = f.holder.addRow()
+        val added = checkNotNull(f.holder.addRow())
         runCurrent()
         assertTrue(f.state.dirty)
 
@@ -237,6 +241,23 @@ class ImportConfirmationHolderTest {
         f.holder.onBankChange("Бета")
         runCurrent()
         assertFalse(f.state.replacesExisting)
+    }
+
+    @Test
+    fun aPrefilledBankAndMonthAreKeptAndNotDirty() = runTest {
+        val store = testStore()
+        // Dec 22 and the bank has December rules, so the default would be January; the prefill wins.
+        store.saveRule("Т-Банк", december)
+        val f = confirmation(store, date = LocalDate(2026, 12, 22), bankName = "Т-Банк", month = december)
+
+        assertEquals("Т-Банк", f.state.bank.text)
+        assertEquals(december, f.state.month.selected)
+        assertTrue(f.state.month.pickedByHand)
+        assertFalse(f.state.dirty)
+        assertTrue(f.state.replacesExisting)
+        f.holder.requestLeave()
+        runCurrent()
+        assertEquals(listOf<ImportConfirmationEvent>(ImportConfirmationEvent.Leave), f.events)
     }
 
     @Test
@@ -271,7 +292,7 @@ class ImportConfirmationHolderTest {
         assertFalse(f.state.canSave)
 
         // A checked row with an invalid percent.
-        val added = f.holder.addRow()
+        val added = checkNotNull(f.holder.addRow())
         f.holder.pickRowCategory(added, taxi)
         runCurrent()
         assertFalse(f.state.canSave)
@@ -299,7 +320,7 @@ class ImportConfirmationHolderTest {
         f.holder.onBankChange("Альфа")
         f.holder.toggleRow(exact)
         f.holder.onRowCategoryTextChange(unknown, "Лунные походы")
-        val added = f.holder.addRow()
+        val added = checkNotNull(f.holder.addRow())
         f.holder.pickRowCategory(added, restaurants)
         f.holder.onRowPercentChange(added, "2")
         runCurrent()
@@ -345,6 +366,29 @@ class ImportConfirmationHolderTest {
         assertEquals(listOf<ImportConfirmationEvent>(ImportConfirmationEvent.Saved(january)), f.events)
         assertEquals(3, store.rulesOf("Альфа", january).size)
         assertTrue(store.rulesOf("Альфа", december).isEmpty())
+    }
+
+    @Test
+    fun theSavedOutcomeIsKeptForALaterCollectorAndASecondSaveDoesNothing() = runTest {
+        // An import delivered during the save covers this screen, so the navigation collects the
+        // outcome only once the screen is back on top: it must still be there, and the draft must not
+        // be saved again.
+        val store = testStore()
+        val f = confirmation(store)
+        f.holder.onBankChange("Альфа")
+        runCurrent()
+        f.holder.save()
+        runCurrent()
+
+        assertEquals(ImportConfirmationEvent.Saved(december), f.holder.events.first())
+        f.holder.onRowPercentChange(f.rows[0].id, "6")
+        f.holder.save()
+        f.holder.requestLeave()
+        runCurrent()
+
+        assertFalse(f.state.saving)
+        assertEquals(listOf<ImportConfirmationEvent>(ImportConfirmationEvent.Saved(december)), f.events)
+        assertEquals(Percent.parse("5"), store.rulesOf("Альфа", december).single { it.categoryId == taxi.id }.percent)
     }
 
     @Test
@@ -467,6 +511,75 @@ class ImportConfirmationHolderTest {
         assertFalse(f.state.confirmLeave)
         assertTrue(store.banks().first().isEmpty())
         assertNull(f.pending[f.importId])
+    }
+
+    @Test
+    fun leavingIsIgnoredWhileASaveRuns() = runTest {
+        // The write may already be committing: a "discard" must not close the confirmation as if
+        // nothing was saved, and the saved month must still reach the overview.
+        val dispatcher = HeldDispatcher(StandardTestDispatcher(testScheduler))
+        val store = testStore(dispatcher = dispatcher)
+        val f = confirmation(store)
+        f.holder.onBankChange("Альфа")
+        runCurrent()
+        assertTrue(f.state.dirty)
+        assertTrue(f.state.canSave)
+
+        dispatcher.hold()
+        f.holder.save()
+        runCurrent()
+        assertTrue(f.state.saving)
+
+        f.holder.requestLeave()
+        runCurrent()
+        assertFalse(f.state.confirmLeave)
+        f.holder.confirmLeave()
+        runCurrent()
+        assertTrue(f.events.isEmpty())
+        assertNotNull(f.pending[f.importId])
+
+        dispatcher.release()
+        runCurrent()
+        assertFalse(f.state.saving)
+        assertEquals(listOf<ImportConfirmationEvent>(ImportConfirmationEvent.Saved(december)), f.events)
+        assertTrue(store.rulesOf("Альфа", december).isNotEmpty())
+        assertNull(f.pending[f.importId])
+    }
+
+    @Test
+    fun inputIsIgnoredWhileASaveRuns() = runTest {
+        // The save writes the rows taken when it started and closes the confirmation on success: a
+        // change made meanwhile would be silently lost, so it must not be accepted at all.
+        val dispatcher = HeldDispatcher(StandardTestDispatcher(testScheduler))
+        val store = testStore(dispatcher = dispatcher)
+        val f = confirmation(store)
+        f.holder.onBankChange("Альфа")
+        runCurrent()
+
+        dispatcher.hold()
+        f.holder.save()
+        runCurrent()
+        assertTrue(f.state.saving)
+        val before = f.state
+        val first = f.rows[0].id
+
+        f.holder.onBankChange("Сбер")
+        f.holder.pickMonth(MonthChoice.NEXT)
+        f.holder.toggleRow(first)
+        f.holder.onRowCategoryTextChange(first, "Рест")
+        f.holder.pickRowCategory(first, restaurants)
+        f.holder.onRowPercentChange(first, "9")
+        f.holder.setRowUpTo(first, true)
+        f.holder.removeRow(first)
+        assertNull(f.holder.addRow())
+        runCurrent()
+        assertEquals(before, f.state)
+
+        dispatcher.release()
+        runCurrent()
+        assertEquals(listOf<ImportConfirmationEvent>(ImportConfirmationEvent.Saved(december)), f.events)
+        assertEquals(Percent.parse("5"), store.rulesOf("Альфа", december).single { it.categoryId == taxi.id }.percent)
+        assertTrue(store.rulesOf("Сбер", YearMonth(2027, 1)).isEmpty())
     }
 
     @Test

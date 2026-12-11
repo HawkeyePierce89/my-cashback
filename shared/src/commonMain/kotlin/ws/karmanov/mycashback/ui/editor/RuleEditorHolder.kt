@@ -5,7 +5,6 @@ package ws.karmanov.mycashback.ui.editor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,7 +17,6 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -160,10 +158,14 @@ class RuleEditorHolder(
 
     private val monthField = MonthField(store, session, scope, month, bankField.text, onFailure = ::reportFailure)
 
-    private val _events = Channel<RuleEditorEvent>(Channel.BUFFERED)
+    private val outcome = MutableStateFlow<RuleEditorEvent?>(null)
 
-    /** One-off signals for the screen. Single consumer. */
-    val events: Flow<RuleEditorEvent> = _events.receiveAsFlow()
+    /**
+     * The outcome of the screen, once there is one. It is set once and kept for the life of the
+     * holder, so a collector that starts later (the screen comes back on top after another screen
+     * opened over it during the save) still gets it.
+     */
+    val events: Flow<RuleEditorEvent> = outcome.filterNotNull()
 
     /** The screen state. */
     val state: StateFlow<RuleEditorState> =
@@ -182,36 +184,50 @@ class RuleEditorHolder(
         replacementNotice()
     }
 
+    // Every input intent below is ignored while a save runs: the save writes the values taken when
+    // it started and closes the screen on success, so a later change would be silently lost.
+
     /** The user typed a bank name. */
-    fun onBankChange(text: String) = bankField.onTextChange(text)
+    fun onBankChange(text: String) = editing { bankField.onTextChange(text) }
 
     /** The user picked a bank name from the suggestions. */
-    fun pickBank(bank: Bank) = bankField.pick(bank)
+    fun pickBank(bank: Bank) = editing { bankField.pick(bank) }
 
     /** The user picked the current or the next month. */
-    fun pickMonth(choice: MonthChoice) {
+    fun pickMonth(choice: MonthChoice) = editing {
         monthField.pick(choice)
         form.update { it.copy(pickedMonth = monthField.state.value.selected) }
     }
 
     /** The user typed in the category field. */
-    fun onCategoryTextChange(text: String) = form.update { it.copy(category = it.category.onTextChange(text)) }
+    fun onCategoryTextChange(text: String) = editing {
+        form.update { it.copy(category = it.category.onTextChange(text)) }
+    }
 
     /** The user picked a dictionary category from the suggestions. */
-    fun pickCategory(category: Category) =
+    fun pickCategory(category: Category) = editing {
         form.update { it.copy(category = it.category.pick(category)) }
+    }
 
     /** The user typed in the percent field. */
-    fun onPercentChange(text: String) = form.update { it.copy(percent = it.percent.onTextChange(text)) }
+    fun onPercentChange(text: String) = editing {
+        form.update { it.copy(percent = it.percent.onTextChange(text)) }
+    }
 
     /** The user switched "up to" on or off. */
-    fun setUpTo(upTo: Boolean) = form.update { it.copy(upTo = upTo) }
+    fun setUpTo(upTo: Boolean) = editing { form.update { it.copy(upTo = upTo) } }
+
+    /** Runs the input [change] unless a save is running. */
+    private inline fun editing(change: () -> Unit) {
+        if (!form.value.saving) change()
+    }
 
     /**
      * Saves the rule when [RuleEditorState.canSave]. Otherwise it only reveals the percent error, so
      * an untouched empty percent field shows why nothing happened.
      */
     fun save() {
+        if (outcome.value != null) return
         val current = snapshot()
         if (!current.canSave) {
             if (!current.loading) form.update { it.copy(percent = it.percent.copy(edited = true)) }
@@ -230,7 +246,7 @@ class RuleEditorHolder(
             when (result) {
                 is StoreResult.Ok -> {
                     form.update { it.copy(saving = false) }
-                    _events.send(RuleEditorEvent.Saved)
+                    finish(RuleEditorEvent.Saved)
                 }
                 is StoreResult.Err -> form.update {
                     if (result.error is StoreError.RuleNotFound && it.mode is RuleEditorMode.Edit) {
@@ -244,25 +260,35 @@ class RuleEditorHolder(
     }
 
     /** The edited rule is gone: switches to adding a new rule, keeping every input. */
-    fun saveAsNew() = form.update { it.copy(mode = RuleEditorMode.New, originalGone = false) }
+    fun saveAsNew() = editing { form.update { it.copy(mode = RuleEditorMode.New, originalGone = false) } }
 
-    /** Every back path: leaves at once without changes, otherwise asks first. */
+    /**
+     * Every back path: leaves at once without changes, otherwise asks first. While a save runs it
+     * does nothing: the write may already be committing, and its outcome decides the screen.
+     */
     override fun requestLeave() {
+        if (form.value.saving) return
         if (snapshot().dirty) {
             form.update { it.copy(confirmLeave = true) }
         } else {
-            _events.trySend(RuleEditorEvent.Leave)
+            finish(RuleEditorEvent.Leave)
         }
     }
 
-    /** The user agreed to discard the changes. */
+    /** The user agreed to discard the changes. Ignored while a save runs, like [requestLeave]. */
     override fun confirmLeave() {
+        if (form.value.saving) return
         form.update { it.copy(confirmLeave = false) }
-        _events.trySend(RuleEditorEvent.Leave)
+        finish(RuleEditorEvent.Leave)
     }
 
     /** The user chose to keep editing; the input stays. */
     override fun cancelLeave() = form.update { it.copy(confirmLeave = false) }
+
+    /** Sets the outcome unless there already is one: the first outcome is final. */
+    private fun finish(event: RuleEditorEvent) {
+        outcome.compareAndSet(null, event)
+    }
 
     /** The [RuleEditorState.message] has been shown. */
     fun messageShown() = form.update { it.copy(message = null) }

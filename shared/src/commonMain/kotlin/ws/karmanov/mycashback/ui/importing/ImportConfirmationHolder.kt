@@ -5,18 +5,17 @@ package ws.karmanov.mycashback.ui.importing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -153,8 +152,9 @@ data class ImportConfirmationState(
  * - Each recognised entry becomes a row, checked when the entry was selected on the screenshot. Rows
  *   can be toggled, edited through the same category picker and percent field as the rule editor,
  *   removed, and added by hand.
- * - The bank and the month use the rule editor's fields; [ImportConfirmationState.replacesExisting]
- *   warns when the bank already has rules for the month.
+ * - The bank and the month use the rule editor's fields, optionally prefilled with [bankName] and
+ *   [month] (the overview hint's bank; a prefilled month counts as picked by hand), and
+ *   [ImportConfirmationState.replacesExisting] warns when the bank already has rules for the month.
  * - A save stores only the checked rows through [CashbackStore.saveImport], emits
  *   [ImportConfirmationEvent.Saved] with the month, and forgets the pending import.
  * - Every back path calls [requestLeave]; [ImportConfirmationEvent.Leave] is emitted only when
@@ -170,6 +170,8 @@ class ImportConfirmationHolder(
     private val scope: CoroutineScope,
     private val pendingImports: PendingImports,
     private val importId: Long,
+    bankName: String? = null,
+    month: YearMonth? = null,
 ) : LeaveGuarded {
     /** The inputs of one row that decide [ImportConfirmationState.dirty]. */
     private data class RowInputs(
@@ -206,22 +208,26 @@ class ImportConfirmationHolder(
             Form(
                 rows = rows,
                 importMissing = entries == null,
-                pickedMonth = null,
-                baseline = Inputs("", null, rows.map { it.inputs() }),
+                pickedMonth = month,
+                baseline = Inputs(bankName.orEmpty(), month, rows.map { it.inputs() }),
             ),
         )
     }
 
     // Declared after [form]: their failure callbacks write to it, and an immediate dispatcher may run
     // them during construction.
-    private val bankField = BankField(store, scope, onFailure = ::reportFailure)
+    private val bankField = BankField(store, scope, bankName.orEmpty(), onFailure = ::reportFailure)
 
-    private val monthField = MonthField(store, session, scope, bankName = bankField.text, onFailure = ::reportFailure)
+    private val monthField = MonthField(store, session, scope, month, bankField.text, onFailure = ::reportFailure)
 
-    private val _events = Channel<ImportConfirmationEvent>(Channel.BUFFERED)
+    private val outcome = MutableStateFlow<ImportConfirmationEvent?>(null)
 
-    /** One-off signals for the screen. Single consumer. */
-    val events: Flow<ImportConfirmationEvent> = _events.receiveAsFlow()
+    /**
+     * The outcome of the screen, once there is one. It is set once and kept for the life of the
+     * holder, so a collector that starts later (the screen comes back on top after another screen
+     * opened over it during the save) still gets it.
+     */
+    val events: Flow<ImportConfirmationEvent> = outcome.filterNotNull()
 
     /** The screen state. */
     val state: StateFlow<ImportConfirmationState> =
@@ -232,14 +238,17 @@ class ImportConfirmationHolder(
         replaceWarning()
     }
 
+    // Every input intent below is ignored while a save runs: the save writes the rows taken when it
+    // started and closes the screen on success, so a later change would be silently lost.
+
     /** The user typed a bank name. */
-    fun onBankChange(text: String) = bankField.onTextChange(text)
+    fun onBankChange(text: String) = editing { bankField.onTextChange(text) }
 
     /** The user picked a bank name from the suggestions. */
-    fun pickBank(bank: Bank) = bankField.pick(bank)
+    fun pickBank(bank: Bank) = editing { bankField.pick(bank) }
 
     /** The user picked the current or the next month. */
-    fun pickMonth(choice: MonthChoice) {
+    fun pickMonth(choice: MonthChoice) = editing {
         monthField.pick(choice)
         form.update { it.copy(pickedMonth = monthField.state.value.selected) }
     }
@@ -263,10 +272,14 @@ class ImportConfirmationHolder(
     fun setRowUpTo(rowId: Long, upTo: Boolean) = updateRow(rowId) { it.copy(upTo = upTo) }
 
     /** The user removed row [rowId]. */
-    fun removeRow(rowId: Long) = form.update { f -> f.copy(rows = f.rows.filterNot { it.id == rowId }) }
+    fun removeRow(rowId: Long) = editing { form.update { f -> f.copy(rows = f.rows.filterNot { it.id == rowId }) } }
 
-    /** Adds an empty, checked row with no recognised name at the end, and returns its id. */
-    fun addRow(): Long {
+    /**
+     * Adds an empty, checked row with no recognised name at the end, and returns its id; null, with
+     * no row added, while a save runs.
+     */
+    fun addRow(): Long? {
+        if (form.value.saving) return null
         val row = ImportRow(
             id = nextRowId++,
             recognizedName = null,
@@ -284,6 +297,7 @@ class ImportConfirmationHolder(
      * percent errors of the checked rows, so an empty percent field shows why nothing happened.
      */
     fun save() {
+        if (outcome.value != null) return
         val current = snapshot()
         if (!current.canSave) {
             form.update { f ->
@@ -309,7 +323,7 @@ class ImportConfirmationHolder(
                 is StoreResult.Ok -> {
                     form.update { it.copy(saving = false) }
                     pendingImports.remove(importId)
-                    _events.send(ImportConfirmationEvent.Saved(month))
+                    finish(ImportConfirmationEvent.Saved(month))
                 }
                 is StoreResult.Err -> form.update { f ->
                     f.copy(saving = false, message = saveFailureMessage(result.error, f.rows, checked))
@@ -318,8 +332,12 @@ class ImportConfirmationHolder(
         }
     }
 
-    /** Every back path: leaves at once without changes, otherwise asks first. */
+    /**
+     * Every back path: leaves at once without changes, otherwise asks first. While a save runs it
+     * does nothing: the write may already be committing, and its outcome decides the screen.
+     */
     override fun requestLeave() {
+        if (form.value.saving) return
         if (snapshot().dirty) {
             form.update { it.copy(confirmLeave = true) }
         } else {
@@ -327,8 +345,9 @@ class ImportConfirmationHolder(
         }
     }
 
-    /** The user agreed to discard the changes. */
+    /** The user agreed to discard the changes. Ignored while a save runs, like [requestLeave]. */
     override fun confirmLeave() {
+        if (form.value.saving) return
         form.update { it.copy(confirmLeave = false) }
         leave()
     }
@@ -340,8 +359,14 @@ class ImportConfirmationHolder(
     fun messageShown() = form.update { it.copy(message = null) }
 
     private fun leave() {
+        if (outcome.value != null) return
         pendingImports.remove(importId)
-        _events.trySend(ImportConfirmationEvent.Leave)
+        finish(ImportConfirmationEvent.Leave)
+    }
+
+    /** Sets the outcome unless there already is one: the first outcome is final. */
+    private fun finish(event: ImportConfirmationEvent) {
+        outcome.compareAndSet(null, event)
     }
 
     private fun rowOf(entry: ImportedEntry): ImportRow = ImportRow(
@@ -354,8 +379,14 @@ class ImportConfirmationHolder(
         importedMatch = entry.match,
     )
 
-    private fun updateRow(rowId: Long, change: (ImportRow) -> ImportRow) =
+    private fun updateRow(rowId: Long, change: (ImportRow) -> ImportRow) = editing {
         form.update { f -> f.copy(rows = f.rows.map { if (it.id == rowId) change(it) else it }) }
+    }
+
+    /** Runs the input [change] unless a save is running. */
+    private inline fun editing(change: () -> Unit) {
+        if (!form.value.saving) change()
+    }
 
     /** Keeps [ImportConfirmationState.replacesExisting] up to date with the bank and the month. */
     private fun replaceWarning() {

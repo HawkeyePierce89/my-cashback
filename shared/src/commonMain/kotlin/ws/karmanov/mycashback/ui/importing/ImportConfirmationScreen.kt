@@ -104,17 +104,27 @@ fun ImportConfirmationScreen(holder: ImportConfirmationHolder) {
                     item(key = "missing") { Notice(stringResource(Res.string.import_missing), error = true) }
                 }
                 item(key = "bank") {
-                    BankInput(state.bank, holder::onBankChange, holder::pickBank, Modifier.fillMaxWidth())
+                    BankInput(
+                        state.bank,
+                        holder::onBankChange,
+                        holder::pickBank,
+                        Modifier.fillMaxWidth(),
+                        enabled = !state.saving,
+                    )
                 }
-                item(key = "month") { MonthInput(state.month, holder::pickMonth) }
+                item(key = "month") { MonthInput(state.month, holder::pickMonth, enabled = !state.saving) }
                 if (state.replacesExisting) {
                     item(key = "replace") { Notice(stringResource(Res.string.import_replace_warning), error = false) }
                 }
                 items(state.rows, key = { it.id }) { row ->
-                    RowCard(row, holder, onOpenPicker = { pickerRow = row.id })
+                    RowCard(row, holder, enabled = !state.saving, onOpenPicker = { pickerRow = row.id })
                 }
                 item(key = "add") {
-                    TextButton(onClick = { holder.addRow() }, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(
+                        onClick = { holder.addRow() },
+                        enabled = !state.saving,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Icon(painterResource(Res.drawable.ic_add), contentDescription = null)
                         Text(stringResource(Res.string.import_add_row), modifier = Modifier.padding(start = 8.dp))
                     }
@@ -123,7 +133,7 @@ fun ImportConfirmationScreen(holder: ImportConfirmationHolder) {
         }
     }
     val editedRow = pickerRow?.let { id -> state.rows.firstOrNull { it.id == id } }
-    if (editedRow != null) {
+    if (editedRow != null && !state.saving) {
         CategoryPickerSheet(
             picker = editedRow.category,
             onTextChange = { holder.onRowCategoryTextChange(editedRow.id, it) },
@@ -135,7 +145,7 @@ fun ImportConfirmationScreen(holder: ImportConfirmationHolder) {
 
 /** One recognised (or added) row: the check, the category with its marker, the OCR text, the percent and "up to". */
 @Composable
-private fun RowCard(row: ImportRow, holder: ImportConfirmationHolder, onOpenPicker: () -> Unit) {
+private fun RowCard(row: ImportRow, holder: ImportConfirmationHolder, enabled: Boolean, onOpenPicker: () -> Unit) {
     val name = row.category.displayName ?: row.recognizedName.orEmpty()
     val checkDescription = stringResource(Res.string.import_row_save, name)
     Card(Modifier.fillMaxWidth()) {
@@ -144,6 +154,7 @@ private fun RowCard(row: ImportRow, holder: ImportConfirmationHolder, onOpenPick
                 Checkbox(
                     checked = row.checked,
                     onCheckedChange = { holder.toggleRow(row.id) },
+                    enabled = enabled,
                     modifier = Modifier
                         .testTag(ImportTags.check(row.id))
                         .semantics { contentDescription = checkDescription },
@@ -154,8 +165,9 @@ private fun RowCard(row: ImportRow, holder: ImportConfirmationHolder, onOpenPick
                     testTag = ImportTags.category(row.id),
                     modifier = Modifier.weight(1f),
                     marker = markerOf(row.marker),
+                    enabled = enabled,
                 )
-                IconButton(onClick = { holder.removeRow(row.id) }) {
+                IconButton(onClick = { holder.removeRow(row.id) }, enabled = enabled) {
                     Icon(
                         painterResource(Res.drawable.ic_delete),
                         contentDescription = stringResource(Res.string.import_row_remove),
@@ -181,8 +193,9 @@ private fun RowCard(row: ImportRow, holder: ImportConfirmationHolder, onOpenPick
                     onTextChange = { holder.onRowPercentChange(row.id, it) },
                     testTag = ImportTags.percent(row.id),
                     modifier = Modifier.weight(1f),
+                    enabled = enabled,
                 )
-                UpToSwitch(row.upTo, { holder.setRowUpTo(row.id, it) }, Modifier.weight(1f))
+                UpToSwitch(row.upTo, { holder.setRowUpTo(row.id, it) }, Modifier.weight(1f), enabled = enabled)
             }
         }
     }

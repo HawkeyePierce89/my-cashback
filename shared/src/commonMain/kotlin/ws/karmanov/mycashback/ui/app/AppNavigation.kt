@@ -10,11 +10,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.datetime.YearMonth
 import kotlinx.serialization.Serializable
@@ -68,9 +72,18 @@ sealed interface Route {
         }
     }
 
-    /** The confirmation of the import kept in [ws.karmanov.mycashback.ui.importing.PendingImports] under [importId]. */
+    /**
+     * The confirmation of the import kept in [ws.karmanov.mycashback.ui.importing.PendingImports] under
+     * [importId], prefilled with [bankName] and [month] (ISO "2026-12") when they are set.
+     */
     @Serializable
-    data class ImportConfirmation(val importId: Long) : Route
+    data class ImportConfirmation(val importId: Long, val bankName: String? = null, val month: String? = null) : Route {
+        companion object {
+            /** The confirmation of import [importId] with [prefill]. */
+            fun of(importId: Long, prefill: AddPrefill): ImportConfirmation =
+                ImportConfirmation(importId, prefill.bankName, prefill.month?.toString())
+        }
+    }
 }
 
 /**
@@ -80,30 +93,31 @@ sealed interface Route {
 @Composable
 fun AppNavigation(container: AppContainer, navController: NavHostController = rememberNavController()) {
     var rootMessage by remember { mutableStateOf<UiMessage?>(null) }
-    var nothingRecognised by remember { mutableStateOf(false) }
+    // The prefill of the import that recognised nothing, for "enter by hand"; null when no dialog.
+    var nothingRecognised by remember { mutableStateOf<AddPrefill?>(null) }
     val scope = rememberCoroutineScope()
     val importLauncher = remember(container) {
         container.screenshotSource?.let { ImportLauncher(it, container.pendingImports) }
     }
-    val onImportOutcome by rememberUpdatedState { outcome: ImportOutcome ->
+    val onImportOutcome by rememberUpdatedState { outcome: ImportOutcome, prefill: AddPrefill ->
         when (outcome) {
-            is ImportOutcome.Confirm -> navController.navigate(Route.ImportConfirmation(outcome.importId))
-            ImportOutcome.NothingRecognised -> nothingRecognised = true
+            is ImportOutcome.Confirm -> navController.navigate(Route.ImportConfirmation.of(outcome.importId, prefill))
+            ImportOutcome.NothingRecognised -> nothingRecognised = prefill
             ImportOutcome.Cancelled -> Unit
             is ImportOutcome.Failed -> rootMessage = outcome.message
         }
     }
 
     LaunchedEffect(container.session) { container.session.messages.collect { rootMessage = it } }
-    LaunchedEffect(importLauncher) { importLauncher?.delivered?.collect { onImportOutcome(it) } }
+    LaunchedEffect(importLauncher) { importLauncher?.delivered?.collect { onImportOutcome(it, AddPrefill()) } }
     MessageEffect(rootMessage) { rootMessage = null }
-    if (nothingRecognised) {
+    nothingRecognised?.let { prefill ->
         NothingRecognisedDialog(
             onEnterByHand = {
-                nothingRecognised = false
-                navController.navigate(Route.RuleEditor())
+                nothingRecognised = null
+                navController.navigate(Route.RuleEditor.new(prefill))
             },
-            onDismiss = { nothingRecognised = false },
+            onDismiss = { nothingRecognised = null },
         )
     }
 
@@ -124,7 +138,9 @@ fun AppNavigation(container: AppContainer, navController: NavHostController = re
                 onOpenBanks = { navController.navigate(Route.Banks) },
                 onOpenBank = { navController.navigate(Route.BankDetail(it.value)) },
                 onOpenEditor = { navController.navigate(Route.RuleEditor.new(it)) },
-                onImport = importLauncher?.let { launcher -> { scope.launch { onImportOutcome(launcher.pick()) } } },
+                onImport = importLauncher?.let { launcher ->
+                    { prefill -> scope.launch { onImportOutcome(launcher.pick(), prefill) } }
+                },
             )
         }
         composable<Route.Banks> { entry ->
@@ -140,11 +156,9 @@ fun AppNavigation(container: AppContainer, navController: NavHostController = re
             val holder = rememberHolder { scope ->
                 BankDetailHolder(container.store, container.session, scope, BankId(route.bankId))
             }
-            LaunchedEffect(holder) {
-                holder.events.collect { event ->
-                    when (event) {
-                        BankDetailEvent.Closed -> navController.popFrom(entry)
-                    }
+            OutcomeEffect(navController, entry, holder.events) { event ->
+                when (event) {
+                    BankDetailEvent.Closed -> navController.popFrom(entry)
                 }
             }
             BankDetailScreen(
@@ -166,11 +180,9 @@ fun AppNavigation(container: AppContainer, navController: NavHostController = re
                     month = route.month?.let(YearMonth::parse),
                 )
             }
-            LaunchedEffect(holder) {
-                holder.events.collect { event ->
-                    when (event) {
-                        RuleEditorEvent.Saved, RuleEditorEvent.Leave -> navController.popFrom(entry)
-                    }
+            OutcomeEffect(navController, entry, holder.events) { event ->
+                when (event) {
+                    RuleEditorEvent.Saved, RuleEditorEvent.Leave -> navController.popFrom(entry)
                 }
             }
             RuleEditorScreen(holder)
@@ -178,21 +190,48 @@ fun AppNavigation(container: AppContainer, navController: NavHostController = re
         composable<Route.ImportConfirmation> { entry ->
             val route = entry.toRoute<Route.ImportConfirmation>()
             val holder = rememberHolder { scope ->
-                ImportConfirmationHolder(container.store, container.session, scope, container.pendingImports, route.importId)
+                ImportConfirmationHolder(
+                    container.store,
+                    container.session,
+                    scope,
+                    container.pendingImports,
+                    route.importId,
+                    bankName = route.bankName,
+                    month = route.month?.let(YearMonth::parse),
+                )
             }
-            LaunchedEffect(holder) {
-                holder.events.collect { event ->
-                    when (event) {
-                        is ImportConfirmationEvent.Saved -> {
-                            container.requestOverviewMonth(event.month)
-                            navController.popBackStack(Route.Overview, inclusive = false)
-                        }
-                        ImportConfirmationEvent.Leave -> navController.popFrom(entry)
+            OutcomeEffect(navController, entry, holder.events) { event ->
+                when (event) {
+                    is ImportConfirmationEvent.Saved -> {
+                        container.requestOverviewMonth(event.month)
+                        navController.popAfterImportSave(entry)
                     }
+                    ImportConfirmationEvent.Leave -> navController.popFrom(entry)
                 }
             }
             ImportConfirmationScreen(holder)
         }
+    }
+}
+
+/**
+ * Acts on the [outcome] of the screen in [entry] once the screen has one and [entry] is the top of
+ * the back stack. The holder keeps its outcome, so an outcome reached while another screen is on top
+ * (an import delivered during a save) is acted on when the user gets back to [entry], instead of
+ * being lost and leaving a finished screen on the back stack.
+ */
+@Composable
+private fun <T : Any> OutcomeEffect(
+    navController: NavHostController,
+    entry: NavBackStackEntry,
+    outcome: Flow<T>,
+    onOutcome: (T) -> Unit,
+) {
+    val act by rememberUpdatedState(onOutcome)
+    LaunchedEffect(entry, outcome) {
+        combine(outcome, navController.currentBackStackEntryFlow) { result, top -> result.takeIf { top.id == entry.id } }
+            .filterNotNull()
+            .collect { act(it) }
     }
 }
 
@@ -202,4 +241,20 @@ fun AppNavigation(container: AppContainer, navController: NavHostController = re
  */
 private fun NavHostController.popFrom(entry: NavBackStackEntry) {
     if (currentBackStackEntry?.id == entry.id) popBackStack()
+}
+
+/**
+ * After the import in [entry] was saved: pops it and the screens under it back to the overview, but
+ * stops at a rule editor or another import confirmation. A delivered import can open over such a
+ * draft, and the draft must not be dropped without its [LeaveGuard] confirmation; the overview shows
+ * the saved month once the user gets back to it. Does nothing when [entry] is not the top.
+ */
+private fun NavHostController.popAfterImportSave(entry: NavBackStackEntry) {
+    if (currentBackStackEntry?.id != entry.id) return
+    popBackStack()
+    while (true) {
+        val top = currentBackStackEntry?.destination ?: return
+        if (top.hasRoute<Route.Overview>() || top.hasRoute<Route.RuleEditor>() || top.hasRoute<Route.ImportConfirmation>()) return
+        if (!popBackStack()) return
+    }
 }

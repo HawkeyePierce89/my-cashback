@@ -77,6 +77,7 @@ fun BankInput(
     onTextChange: (String) -> Unit,
     onPick: (Bank) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     var focused by remember { mutableStateOf(false) }
     Column(modifier) {
@@ -84,12 +85,13 @@ fun BankInput(
             value = state.text,
             onValueChange = onTextChange,
             label = { Text(stringResource(Res.string.field_bank)) },
+            enabled = enabled,
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth().testTag(EditorTags.BANK).onFocusChanged { focused = it.isFocused },
         )
         val suggestions = state.suggestions.filter { it.name != state.text }
-        if (focused && suggestions.isNotEmpty()) {
+        if (enabled && focused && suggestions.isNotEmpty()) {
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
@@ -104,7 +106,12 @@ fun BankInput(
 
 /** The month as two segments, the current month and the next, with the expired-month notice. */
 @Composable
-fun MonthInput(state: MonthFieldState, onPick: (MonthChoice) -> Unit, modifier: Modifier = Modifier) {
+fun MonthInput(
+    state: MonthFieldState,
+    onPick: (MonthChoice) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
     Column(modifier) {
         Text(
             stringResource(Res.string.field_month),
@@ -116,6 +123,7 @@ fun MonthInput(state: MonthFieldState, onPick: (MonthChoice) -> Unit, modifier: 
             selected = state.selectedChoice,
             onPick = onPick,
             modifier = Modifier.fillMaxWidth(),
+            enabled = enabled,
         )
         if (state.monthExpired) {
             Text(
@@ -138,6 +146,7 @@ fun MonthSegments(
     selected: MonthChoice?,
     onPick: (MonthChoice) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val months = listOf(MonthChoice.CURRENT to current, MonthChoice.NEXT to current.plusMonth())
     SingleChoiceSegmentedButtonRow(modifier) {
@@ -145,6 +154,7 @@ fun MonthSegments(
             SegmentedButton(
                 selected = selected == choice,
                 onClick = { onPick(choice) },
+                enabled = enabled,
                 shape = SegmentedButtonDefaults.itemShape(index, months.size),
             ) { Text(monthTitle(month)) }
         }
@@ -162,6 +172,7 @@ fun CategoryInput(
     modifier: Modifier = Modifier,
     testTag: String = EditorTags.CATEGORY,
     marker: @Composable (() -> Unit)? = null,
+    enabled: Boolean = true,
 ) {
     val label = stringResource(Res.string.field_category)
     val name = picker.displayName
@@ -172,7 +183,7 @@ fun CategoryInput(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .testTag(testTag)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { },
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -199,12 +210,14 @@ fun PercentInput(
     onTextChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     testTag: String = EditorTags.PERCENT,
+    enabled: Boolean = true,
 ) {
     val error = field.shownError
     OutlinedTextField(
         value = field.text,
         onValueChange = onTextChange,
         label = { Text(stringResource(Res.string.field_percent)) },
+        enabled = enabled,
         singleLine = true,
         isError = error != null,
         supportingText = error?.let { { Text(percentErrorText(it)) } },
@@ -224,14 +237,19 @@ private fun percentErrorText(error: PercentError): String = stringResource(
 
 /** The "up to" switch: the whole row is one toggle for touch and screen readers. */
 @Composable
-fun UpToSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun UpToSwitch(
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
     Row(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(stringResource(Res.string.field_up_to), modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
