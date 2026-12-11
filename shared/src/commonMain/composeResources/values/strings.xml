@@ -31,11 +31,71 @@
     <string name="editor_title_edit">Правило</string>
     <string name="import_title">Проверьте категории</string>
 
+    <!-- Common actions. -->
+    <string name="action_save">Сохранить</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_delete">Удалить</string>
+    <string name="action_close">Закрыть</string>
+
     <!-- Overview. -->
     <string name="overview_empty">Пока нет ни одной категории кешбэка</string>
+    <string name="overview_empty_hint">Добавьте категории, которые банки дали на этот месяц.</string>
+    <string name="overview_add">Добавить</string>
+    <string name="overview_search">Категория или банк</string>
+    <string name="overview_search_clear">Очистить поиск</string>
+    <string name="overview_no_results">Ничего не найдено</string>
+    <string name="overview_hint">Нет категорий на этот месяц:</string>
+    <string name="overview_hint_add">Добавить категории для банка %1$s</string>
+    <!-- One overview line for screen readers: category, bank, percent ("Такси, Альфа, 5%"). -->
+    <string name="overview_line_description">%1$s, %2$s, %3$s</string>
+    <string name="overview_best">Лучшее предложение</string>
+    <string name="add_chooser_title">Добавить кешбэк</string>
+    <string name="add_chooser_import">Из скриншотов</string>
+    <string name="add_chooser_manual">Вручную</string>
+
+    <!-- Banks. -->
     <string name="banks_empty">Банков пока нет</string>
     <string name="bank_rules_empty">На этот месяц правил нет</string>
     <string name="bank_add_rule">Добавить правило</string>
+    <string name="bank_rename">Переименовать банк</string>
+    <string name="bank_rename_title">Название банка</string>
+    <string name="bank_delete">Удалить банк</string>
+    <string name="bank_delete_title">Удалить банк «%1$s»?</string>
+    <string name="bank_delete_text">Все правила этого банка тоже будут удалены.</string>
+    <string name="rule_edit">Изменить правило «%1$s»</string>
+    <string name="rule_delete">Удалить правило «%1$s»</string>
+
+    <!-- Rule editor and the confirmation fields. -->
+    <string name="field_bank">Банк</string>
+    <string name="field_month">Месяц</string>
+    <string name="field_month_expired">Выбранный месяц уже прошёл. Выберите месяц заново.</string>
+    <string name="field_category">Категория</string>
+    <string name="field_category_placeholder">Выберите категорию</string>
+    <string name="field_percent">Процент</string>
+    <string name="field_percent_empty">Введите процент.</string>
+    <string name="field_percent_malformed">Введите число, например 5 или 1,5.</string>
+    <string name="field_percent_out_of_range">Процент должен быть больше 0 и не больше 100.</string>
+    <string name="field_up_to">Ставка «до»</string>
+    <string name="editor_replaces">Сохранение заменит правило «%1$s», %2$s.</string>
+    <string name="editor_original_gone">Это правило уже удалено.</string>
+    <string name="editor_save_as_new">Сохранить как новое</string>
+
+    <!-- Category picker. -->
+    <string name="picker_search">Название категории</string>
+    <string name="picker_new">Новая категория «%1$s»</string>
+    <string name="picker_match">Похоже на «%1$s»</string>
+
+    <!-- Import confirmation. -->
+    <string name="import_replace_warning">У этого банка уже есть категории на выбранный месяц. Сохранение заменит их.</string>
+    <string name="import_recognized">Распознано: %1$s</string>
+    <string name="import_marker_check">Проверьте</string>
+    <string name="import_marker_new">Новая</string>
+    <string name="import_row_save">Сохранять «%1$s»</string>
+    <string name="import_row_remove">Удалить строку</string>
+    <string name="import_add_row">Добавить строку</string>
+    <string name="import_missing">Распознанные данные больше недоступны. Загрузите скриншоты ещё раз.</string>
+    <string name="import_nothing_title">Ничего не распознано</string>
+    <string name="import_enter_by_hand">Ввести вручную</string>
 
     <!-- Leaving a screen with unsaved changes. -->
     <string name="leave_title">Выйти без сохранения?</string>

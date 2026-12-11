@@ -6,6 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.navigation.NavBackStackEntry
@@ -14,6 +15,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import kotlinx.coroutines.launch
 import kotlinx.datetime.YearMonth
 import kotlinx.serialization.Serializable
 import ws.karmanov.mycashback.data.BankId
@@ -32,6 +34,7 @@ import ws.karmanov.mycashback.ui.importing.ImportConfirmationHolder
 import ws.karmanov.mycashback.ui.importing.ImportConfirmationScreen
 import ws.karmanov.mycashback.ui.importing.ImportLauncher
 import ws.karmanov.mycashback.ui.importing.ImportOutcome
+import ws.karmanov.mycashback.ui.importing.NothingRecognisedDialog
 import ws.karmanov.mycashback.ui.overview.AddPrefill
 import ws.karmanov.mycashback.ui.overview.OverviewHolder
 import ws.karmanov.mycashback.ui.overview.OverviewScreen
@@ -77,13 +80,15 @@ sealed interface Route {
 @Composable
 fun AppNavigation(container: AppContainer, navController: NavHostController = rememberNavController()) {
     var rootMessage by remember { mutableStateOf<UiMessage?>(null) }
+    var nothingRecognised by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val importLauncher = remember(container) {
         container.screenshotSource?.let { ImportLauncher(it, container.pendingImports) }
     }
     val onImportOutcome by rememberUpdatedState { outcome: ImportOutcome ->
         when (outcome) {
             is ImportOutcome.Confirm -> navController.navigate(Route.ImportConfirmation(outcome.importId))
-            ImportOutcome.NothingRecognised -> rootMessage = UiMessage.NothingRecognised
+            ImportOutcome.NothingRecognised -> nothingRecognised = true
             ImportOutcome.Cancelled -> Unit
             is ImportOutcome.Failed -> rootMessage = outcome.message
         }
@@ -92,6 +97,15 @@ fun AppNavigation(container: AppContainer, navController: NavHostController = re
     LaunchedEffect(container.session) { container.session.messages.collect { rootMessage = it } }
     LaunchedEffect(importLauncher) { importLauncher?.delivered?.collect { onImportOutcome(it) } }
     MessageEffect(rootMessage) { rootMessage = null }
+    if (nothingRecognised) {
+        NothingRecognisedDialog(
+            onEnterByHand = {
+                nothingRecognised = false
+                navController.navigate(Route.RuleEditor())
+            },
+            onDismiss = { nothingRecognised = false },
+        )
+    }
 
     NavHost(navController = navController, startDestination = Route.Overview) {
         composable<Route.Overview> {
@@ -109,6 +123,8 @@ fun AppNavigation(container: AppContainer, navController: NavHostController = re
                 holder = holder,
                 onOpenBanks = { navController.navigate(Route.Banks) },
                 onOpenBank = { navController.navigate(Route.BankDetail(it.value)) },
+                onOpenEditor = { navController.navigate(Route.RuleEditor.new(it)) },
+                onImport = importLauncher?.let { launcher -> { scope.launch { onImportOutcome(launcher.pick()) } } },
             )
         }
         composable<Route.Banks> { entry ->

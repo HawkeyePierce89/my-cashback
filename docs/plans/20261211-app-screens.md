@@ -563,7 +563,7 @@ The editor and confirmation holders observe `session.currentMonth`.
 - Modify: `shared/src/commonMain/composeResources/values/strings.xml`
 - Create: `shared/src/iosTest/kotlin/ws/karmanov/mycashback/ui/MainPathsUiTest.kt`
 
-- [ ] overview:
+- [x] overview:
   - the title "Декабрь 2026";
   - the two-segment month switch;
   - the search field with debounce and a clear button, and "Ничего не найдено";
@@ -573,8 +573,8 @@ The editor and confirmation holders observe `session.currentMonth`.
   - "Добавить" (the chooser when a source exists);
   - an entry to the banks list;
   - a tapped line opens the bank screen
-- [ ] banks list and bank screen: the rule list with edit and delete, add a rule (prefilled bank and month), a rename dialog with an inline error, and a delete-bank confirmation
-- [ ] rule editor:
+- [x] banks list and bank screen: the rule list with edit and delete, add a rule (prefilled bank and month), a rename dialog with an inline error, and a delete-bank confirmation
+- [x] rule editor:
   - the bank field with suggestions;
   - the month segments, with the expired-month notice;
   - the category picker sheet (search, base rate first, resolved typed text, "new category");
@@ -583,7 +583,7 @@ The editor and confirmation holders observe `session.currentMonth`.
   - the replacement notice;
   - the "rule was deleted" notice with "save as new";
   - the top-bar back arrow and system back through `LeaveGuard`
-- [ ] import confirmation:
+- [x] import confirmation:
   - the bank and month fields;
   - checkbox rows with the recognised name when it differs, and the tolerant and new markers;
   - row edit, remove and add;
@@ -591,16 +591,16 @@ The editor and confirmation holders observe `session.currentMonth`.
   - saving disabled by the rules in Task 11;
   - the leave confirmation through `LeaveGuard`, for the top-bar back arrow, system back and the iOS edge-swipe alike;
   - "nothing recognised" with "enter by hand"
-- [ ] accessibility: every icon button has a Russian content description; each overview line merges bank, category and percent; touch targets are at least 48 dp
-- [ ] lists: `LazyColumn` with stable keys; `Scaffold` with safe-drawing and IME insets
-- [ ] write `MainPathsUiTest` (iOS simulator, `runComposeUiTest`, in-memory store, fake clock):
+- [x] accessibility: every icon button has a Russian content description; each overview line merges bank, category and percent; touch targets are at least 48 dp
+- [x] lists: `LazyColumn` with stable keys; `Scaffold` with safe-drawing and IME insets
+- [x] write `MainPathsUiTest` (iOS simulator, `runComposeUiTest`, in-memory store, fake clock):
   - empty state → add a rule by hand (bank, category from the picker, percent) → it appears in the overview;
   - search filters the list, and "Ничего не найдено" appears;
   - delete a rule from the bank screen → it disappears from the overview;
   - the confirmation screen with a fake source and a real fixture saves the checked rows;
   - a dirty confirmation: uncheck a row, tap the actual top-bar back arrow (found by its content description) → the discard dialog appears and the screen stays; cancel keeps the edit; tap the arrow again and confirm → the app returns to the overview and nothing was saved for the bank;
   - an unchanged confirmation: tap the back arrow → it pops at once without a dialog
-- [ ] run `./gradlew allTests` (`verifyNoHardcodedText` included) - must pass before task 15
+- [x] run `./gradlew allTests` (`verifyNoHardcodedText` included) - must pass before task 15
 
 ### Task 15: Verify acceptance criteria
 
