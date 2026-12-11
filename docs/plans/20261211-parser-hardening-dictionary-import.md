@@ -301,7 +301,7 @@ All of this stage stays inside `:core`, which remains pure Kotlin. There are thr
 
 **Files:**
 - Create: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/importing/RealImportTest.kt`
-- [ ] For each engine, assert the exact `(categoryId, percent, selected, baseRate, match)` list and the display names:
+- [x] For each engine, assert the exact `(categoryId, percent, selected, baseRate, match)` list and the display names:
   - `rows-dark`: telecom 5, pharmacies 3, restaurants 4, medicine 2, clothes 3.
   - `tiles-2col`: taxi 5, restaurants 5, medicine 5, clothes 5.
   - `rows-selectable`:
@@ -309,10 +309,10 @@ All of this stage stays inside `:core`, which remains pure Kotlin. There are thr
     - air_tickets 5, art 25 (not selected), medicine 5, clothes 5, hotels 5;
     - "Туту Отели" 20, unknown with key "туту отели", not selected;
     - photo_video 5 (not selected) and jewelry 5 (not selected).
-- [ ] Import `rows-dark` + `tiles-2col` as one import: restaurants appears twice (4 and 5), medicine twice (2 and 5), clothes twice (3 and 5), all selected, in page order.
-- [ ] Assert that PaddleOCR case noise ("КАфЕ И РЕСТОРАНЫ", "ОтелИ", "ТаКсИ") resolves to the same categories, and that recognizedName keeps the engine text.
-- [ ] Confirm the stage 1 `RealFixturesTest` (parser level) still passes unchanged.
-- [ ] Run `./gradlew :core:allTests :shared:allTests`. It must pass before task 8.
+- [x] Import `rows-dark` + `tiles-2col` as one import: restaurants appears twice (4 and 5), medicine twice (2 and 5), clothes twice (3 and 5), all selected, in page order.
+- [x] Assert that PaddleOCR case noise ("КАфЕ И РЕСТОРАНЫ", "ОтелИ", "ТаКсИ") resolves to the same categories, and that recognizedName keeps the engine text.
+- [x] Confirm the stage 1 `RealFixturesTest` (parser level) still passes unchanged.
+- [x] Run `./gradlew :core:allTests :shared:allTests`. It must pass before task 8.
 
 ### Task 8: Verify acceptance criteria
 
