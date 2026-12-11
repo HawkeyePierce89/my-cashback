@@ -192,4 +192,52 @@ class OverviewTest {
         // The order of banks(): most recently used first, then by name.
         assertEquals(listOf(tinkoff, sber, vtb), overview.banksWithoutRules)
     }
+
+    @Test
+    fun aRuleWithAnUnparseableStoredPercentIsSkipped() = runTest {
+        for (invalid in listOf("abc", "0", "150")) {
+            val store = testStore()
+            val alfa = store.use("Альфа")
+            val tinkoff = store.use("Тинькофф")
+            store.insertRawRule(alfa.id, CURRENT, "id:taxi", "taxi", "Такси", invalid)
+            store.insertRawRule(alfa.id, CURRENT, "id:pharmacies", "pharmacies", "Аптеки", "3")
+            store.insertRawRule(tinkoff.id, CURRENT, "id:taxi", "taxi", "Такси", "2")
+
+            val overview = store.overview(CURRENT).first()
+            assertEquals(listOf("Аптеки: Альфа 3*", "Такси: Тинькофф 2*"), overview.summary(), invalid)
+            assertEquals(emptyList(), overview.banksWithoutRules, invalid)
+        }
+    }
+
+    @Test
+    fun aBankWhoseOnlyRulesAreUnparseableIsListedWithoutRules() = runTest {
+        val store = testStore()
+        val alfa = store.use("Альфа")
+        val tinkoff = store.use("Тинькофф")
+        store.insertRawRule(alfa.id, CURRENT, "id:taxi", "taxi", "Такси", "abc")
+        store.insertRawRule(alfa.id, CURRENT, "id:pharmacies", "pharmacies", "Аптеки", "0")
+        store.insertRawRule(tinkoff.id, CURRENT, "id:taxi", "taxi", "Такси", "2")
+
+        val overview = store.overview(CURRENT).first()
+        assertEquals(listOf("Такси: Тинькофф 2*"), overview.summary())
+        // Listed once, although it has two skipped rule rows.
+        assertEquals(listOf(alfa), overview.banksWithoutRules)
+    }
+
+    @Test
+    fun parseableNonCanonicalStoredPercentsAreReadAsTheirCanonicalValue() = runTest {
+        val store = testStore()
+        val alfa = store.use("Альфа")
+        val sber = store.use("Сбер")
+        val tinkoff = store.use("Тинькофф")
+        store.insertRawRule(alfa.id, CURRENT, "id:taxi", "taxi", "Такси", "1.50")
+        store.insertRawRule(sber.id, CURRENT, "id:taxi", "taxi", "Такси", "1.25")
+        store.insertRawRule(tinkoff.id, CURRENT, "id:taxi", "taxi", "Такси", "1,5")
+
+        val lines = store.overview(CURRENT).first().groups.single().lines
+        assertEquals(listOf(pct("1.5"), pct("1.5"), pct("1.25")), lines.map { it.percent })
+        assertEquals(listOf(alfa, tinkoff, sber), lines.map { it.bank })
+        // Both "1.50" and "1,5" equal the maximum 1.5, so both are best.
+        assertEquals(listOf(true, true, false), lines.map { it.best })
+    }
 }

@@ -10,7 +10,7 @@ import ws.karmanov.mycashback.data.db.Overview as OverviewRow
  *
  * @property groups the base-rate group "Всё остальное" first (when some bank has a base rate), then
  *   the other categories by title in Russian order. Only the groups that match the search query.
- * @property banksWithoutRules the banks with no rule in [month], in the order of
+ * @property banksWithoutRules the banks with no readable rule in [month], in the order of
  *   [CashbackStore.banks]. Not filtered by the search query.
  */
 data class MonthOverview(
@@ -53,15 +53,20 @@ data class OverviewLine(
 /**
  * Builds the overview of [month] from the rows of the `overview` query (every bank, left-joined with
  * its rules for the month), keeping only the groups that match [query] (see [matchesSearch]).
+ *
+ * A rule whose stored percent [Percent.parse] rejects is skipped; a bank left with no readable rule
+ * is listed among [MonthOverview.banksWithoutRules].
  */
 internal fun buildOverview(month: YearMonth, rows: List<OverviewRow>, query: String): MonthOverview {
+    val rules = rows.mapNotNull { it.toRule() }
+    val banksWithRules = rules.mapTo(HashSet()) { it.bank.id }
     val banksWithoutRules = rows
-        .filter { it.rule_id == null }
+        .distinctBy { it.bank_id }
+        .filter { BankId(it.bank_id) !in banksWithRules }
         .sortedWith(BANKS_WITHOUT_RULES_ORDER)
         .map { Bank(BankId(it.bank_id), it.bank_name) }
 
-    val groups = rows
-        .mapNotNull { it.toRule() }
+    val groups = rules
         .groupBy { it.groupKey }
         .map { (key, rules) -> buildGroup(key, rules) }
         .sortedWith(GROUP_ORDER)
@@ -93,16 +98,21 @@ private class RuleRow(
 /** The key of the base-rate group; it cannot collide with an identity, which is "id:" or "key:" prefixed. */
 private const val BASE_RATE_GROUP_KEY = "base_rate"
 
-/** The rule of this row, or null for a bank without rules in the month. */
+/**
+ * The rule of this row, or null for a bank without rules in the month or for a rule whose stored
+ * percent [Percent.parse] rejects. A parseable non-canonical value such as "1.50" or "1,5" is read as
+ * its canonical percent.
+ */
 private fun OverviewRow.toRule(): RuleRow? {
     val id = rule_id ?: return null
+    val percent = Percent.parse(requireNotNull(percent)) ?: return null
     return RuleRow(
         ruleId = RuleId(id),
         bank = Bank(BankId(bank_id), bank_name),
         identity = requireNotNull(category_identity),
         categoryId = category_id,
         displayName = requireNotNull(display_name),
-        percent = Percent.parse(requireNotNull(percent)) ?: error("Stored percent is not canonical: $percent"),
+        percent = percent,
         upTo = requireNotNull(up_to),
         baseRate = requireNotNull(base_rate),
         source = RuleSource.fromDb(requireNotNull(source)),

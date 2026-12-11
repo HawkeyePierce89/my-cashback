@@ -252,10 +252,10 @@ The editor and confirmation holders observe `session.currentMonth`.
 - Modify: `data/src/commonMain/kotlin/ws/karmanov/mycashback/data/Overview.kt`
 - Modify: `data/src/commonTest/kotlin/ws/karmanov/mycashback/data/OverviewTest.kt`
 
-- [ ] change `OverviewRow.toRule()` to skip a row whose stored percent `Percent.parse` rejects, instead of throwing. Keep accepting parseable non-canonical values such as "1.50" and "1,5", which `parse` normalises.
-- [ ] test an invalid stored value ("abc", "0", "150"): the rule is skipped and the rest of the overview is still emitted, its bank included. Write the value directly through the test helper.
-- [ ] test that "1.50" and "1,5" are read as `1.5` and compare correctly for best-offer marking
-- [ ] run `./gradlew allTests` - must pass before task 2
+- [x] change `OverviewRow.toRule()` to skip a row whose stored percent `Percent.parse` rejects, instead of throwing. Keep accepting parseable non-canonical values such as "1.50" and "1,5", which `parse` normalises.
+- [x] test an invalid stored value ("abc", "0", "150"): the rule is skipped and the rest of the overview is still emitted, its bank included. Write the value directly through the test helper.
+- [x] test that "1.50" and "1,5" are read as `1.5` and compare correctly for best-offer marking
+- [x] run `./gradlew allTests` - must pass before task 2
 
 ### Task 2: Shared category search and resolution in `:data`
 
