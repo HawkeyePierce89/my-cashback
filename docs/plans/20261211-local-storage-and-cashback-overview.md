@@ -332,21 +332,21 @@ An empty entry list clears that bank's month.
 - Modify: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/category/CategoryDictionaryTest.kt`
 - Modify: `core/src/commonTest/kotlin/ws/karmanov/mycashback/core/category/CategoryNormalizerTest.kt`
 - Modify: `docs/categories.md`
-- [ ] Write these tests first. Each must fail on the stage 2 code:
+- [x] Write these tests first. Each must fail on the stage 2 code:
   - "Спорт" → `sport_goods`, "Дети" → `kids`, "Здоровье" → `medicine`, "Транспорт" → `public_transport`;
   - "Авто" and "Автомобиль" → `auto`, which is distinct from `fuel`, `car_services` and `car_parts`;
   - "Электроника и бытовая техника" → `electronics_appliances`, which is distinct from `electronics` and `home_appliances`;
   - "Красота" → `beauty_general`, while "Салоны красоты" and "Парикмахерские" → `beauty`.
-- [ ] Write the regression tests: "Красота и здоровье" and "Аптеки и оптика" normalise to UNKNOWN (neither EXACT nor TOLERANT).
-- [ ] Update the data:
+- [x] Write the regression tests: "Красота и здоровье" and "Аптеки и оптика" normalise to UNKNOWN (neither EXACT nor TOLERANT).
+- [x] Update the data:
   - add the aliases;
   - add the categories `auto`, `electronics_appliances` and `beauty_general`;
   - remove "Красота" from `beauty`;
   - bump `VERSION` to 2.
-- [ ] Update `docs/categories.md`:
+- [x] Update `docs/categories.md`:
   - the required merges and separations;
   - the look-alike folding, in the key description and in the display repair.
-- [ ] Run `./gradlew :core:allTests`, including the validation tests (unique keys, slug ids). It must pass before task 5.
+- [x] Run `./gradlew :core:allTests`, including the validation tests (unique keys, slug ids). It must pass before task 5.
 
 ### Task 5: `:data` module, schema, lazy opening and migration verification
 

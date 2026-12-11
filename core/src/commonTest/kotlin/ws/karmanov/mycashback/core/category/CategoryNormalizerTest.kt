@@ -62,6 +62,38 @@ class CategoryNormalizerTest {
     }
 
     @Test
+    fun stageThreeGapsMatchExactly() {
+        val gaps = listOf(
+            "Спорт" to "sport_goods",
+            "Дети" to "kids",
+            "Здоровье" to "medicine",
+            "Транспорт" to "public_transport",
+            "Авто" to "auto",
+            "Автомобиль" to "auto",
+            "Электроника и бытовая техника" to "electronics_appliances",
+            "Красота" to "beauty_general",
+            "Салоны красоты" to "beauty",
+            "Парикмахерские" to "beauty",
+        )
+        for ((name, id) in gaps) assertMatch(name, id, MatchKind.EXACT)
+    }
+
+    @Test
+    fun autoAndElectronicsStaySeparateFromNeighbours() {
+        val ids = listOf("Авто", "АЗС", "Автоуслуги", "Автозапчасти").map { CategoryNormalizer.normalize(it).category?.id }
+        assertEquals(listOf("auto", "fuel", "car_services", "car_parts"), ids)
+        val electronics = listOf("Электроника и бытовая техника", "Электроника", "Бытовая техника")
+            .map { CategoryNormalizer.normalize(it).category?.id }
+        assertEquals(listOf("electronics_appliances", "electronics", "home_appliances"), electronics)
+    }
+
+    @Test
+    fun combinedCategoriesStayUnknown() {
+        assertEquals("Красота и здоровье", assertUnknown("Красота и здоровье").displayName)
+        assertEquals("Аптеки и оптика", assertUnknown("Аптеки и оптика").displayName)
+    }
+
+    @Test
     fun tutuHotelsIsUnknown() {
         val normalized = assertUnknown("Туту Отели")
         assertEquals("Туту Отели", normalized.displayName)
