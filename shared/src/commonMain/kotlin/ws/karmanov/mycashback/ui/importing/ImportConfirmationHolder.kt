@@ -31,6 +31,7 @@ import ws.karmanov.mycashback.data.ConfirmedEntry
 import ws.karmanov.mycashback.data.StoreError
 import ws.karmanov.mycashback.data.StoreResult
 import ws.karmanov.mycashback.ui.app.AppSession
+import ws.karmanov.mycashback.ui.app.LeaveGuarded
 import ws.karmanov.mycashback.ui.common.UiMessage
 import ws.karmanov.mycashback.ui.common.toUiMessage
 import ws.karmanov.mycashback.ui.editor.BankField
@@ -169,7 +170,7 @@ class ImportConfirmationHolder(
     private val scope: CoroutineScope,
     private val pendingImports: PendingImports,
     private val importId: Long,
-) {
+) : LeaveGuarded {
     /** The inputs of one row that decide [ImportConfirmationState.dirty]. */
     private data class RowInputs(
         val id: Long,
@@ -318,7 +319,7 @@ class ImportConfirmationHolder(
     }
 
     /** Every back path: leaves at once without changes, otherwise asks first. */
-    fun requestLeave() {
+    override fun requestLeave() {
         if (snapshot().dirty) {
             form.update { it.copy(confirmLeave = true) }
         } else {
@@ -327,13 +328,13 @@ class ImportConfirmationHolder(
     }
 
     /** The user agreed to discard the changes. */
-    fun confirmLeave() {
+    override fun confirmLeave() {
         form.update { it.copy(confirmLeave = false) }
         leave()
     }
 
     /** The user chose to keep editing; the input stays. */
-    fun cancelLeave() = form.update { it.copy(confirmLeave = false) }
+    override fun cancelLeave() = form.update { it.copy(confirmLeave = false) }
 
     /** The [ImportConfirmationState.message] has been shown. */
     fun messageShown() = form.update { it.copy(message = null) }

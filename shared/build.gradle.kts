@@ -103,3 +103,39 @@ kotlin.targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarge
         deviceId = iosSimulatorDevice.get()
     }
 }
+
+// All app-authored text lives in composeResources/values/strings.xml. This check fails the build when
+// a main-source .kt file holds a Cyrillic character, or passes a string literal straight to Text( or
+// contentDescription =.
+val verifyNoHardcodedText = tasks.register("verifyNoHardcodedText") {
+    group = "verification"
+    description = "Fails when shared main sources hold UI text outside strings.xml."
+    val sources = fileTree("src") { include("*Main/**/*.kt") }
+    val root = layout.projectDirectory.asFile
+    inputs.files(sources).withPropertyName("sources")
+    doLast {
+        val cyrillic = Regex("[\\u0400-\\u04FF]")
+        val literalText = Regex("\\bText\\(\\s*(text\\s*=\\s*)?\"")
+        val literalDescription = Regex("contentDescription\\s*=\\s*\"")
+        val problems = sources.files.sortedBy { it.path }.flatMap { file ->
+            val path = file.relativeTo(root).path
+            val text = file.readText()
+            file.readLines().flatMapIndexed { index, line ->
+                listOfNotNull(
+                    "$path:${index + 1}: Cyrillic text".takeIf { cyrillic.containsMatchIn(line) },
+                )
+            } + listOf(literalText to "a string literal passed to Text(", literalDescription to "a string literal for contentDescription")
+                .flatMap { (regex, what) ->
+                    regex.findAll(text).map { match ->
+                        "$path:${text.substring(0, match.range.first).count { it == '\n' } + 1}: $what"
+                    }.toList()
+                }
+        }
+        if (problems.isNotEmpty()) {
+            throw GradleException("Hardcoded UI text; move it to composeResources/values/strings.xml:\n" + problems.joinToString("\n"))
+        }
+    }
+}
+
+tasks.named("check") { dependsOn(verifyNoHardcodedText) }
+tasks.named("allTests") { dependsOn(verifyNoHardcodedText) }

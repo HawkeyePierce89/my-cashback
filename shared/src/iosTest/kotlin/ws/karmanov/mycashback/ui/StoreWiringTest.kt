@@ -6,18 +6,18 @@ import kotlinx.coroutines.test.runTest
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
-import ws.karmanov.mycashback.data.createCashbackStore
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Runs the app's startup read through the real iOS factory, as linked into `:shared`.
+ * Builds the app container through the real iOS factory, as linked into `:shared`.
  *
- * It proves that `:shared`'s iOS binaries link against SQLite and that the factory defers all
- * file-system work to the first read.
+ * It proves that `:shared`'s iOS binaries link against SQLite and that neither the factory nor the
+ * container does file-system work before the first read.
  */
 @OptIn(ExperimentalForeignApi::class)
 class StoreWiringTest {
@@ -29,13 +29,13 @@ class StoreWiringTest {
     }
 
     @Test
-    fun startupReadOpensTheDatabaseOnlyWhenRun() = runTest {
-        val store = createCashbackStore(directory)
-        assertFalse(NSFileManager.defaultManager.fileExistsAtPath(directory), "the factory must do no file-system work")
+    fun theContainerOpensTheDatabaseOnlyOnTheFirstRead() = runTest {
+        val container = createIosAppContainer(directory)
+        assertFalse(NSFileManager.defaultManager.fileExistsAtPath(directory), "the container must do no file-system work")
+        assertNull(container.screenshotSource, "the iOS app has no screenshot source in this stage")
 
-        warmUpStore(store)
+        assertEquals(emptyList(), container.store.banks().first())
 
         assertTrue(NSFileManager.defaultManager.fileExistsAtPath("$directory/cashback.db"))
-        assertEquals(emptyList(), store.banks().first())
     }
 }

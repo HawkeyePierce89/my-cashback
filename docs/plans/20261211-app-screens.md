@@ -540,21 +540,21 @@ The editor and confirmation holders observe `session.currentMonth`.
 - Modify: `shared/src/iosTest/.../StoreWiringTest.kt`
 - Create: `shared/src/iosTest/kotlin/ws/karmanov/mycashback/ui/AppShellUiTest.kt`
 
-- [ ] build the Material 3 light and dark theme following the system
-- [ ] build `HolderViewModel`, the typed routes and the `NavHost`, with back arrows on non-root screens and the iOS back gesture if it is supported
-- [ ] build `LeaveGuard`, one composable helper for screens with a leave-guarded holder: it gives the top-bar back arrow an `onClick` that calls `holder.requestLeave()`, installs a `BackHandler` that calls the same action (Android system back and gesture, iOS edge-swipe), shows the discard dialog while `confirmLeave` is set, and pops the back stack only on `Leave`. The back arrow never pops directly on these screens.
-- [ ] connect `LifecycleStartEffect` → `session.onForeground()`, root collection of `deliveredPages`, and `messageText(UiMessage)`
-- [ ] replace the placeholder (`APP_TITLE`, `warmUpStore`) with `App(container)`:
+- [x] build the Material 3 light and dark theme following the system
+- [x] build `HolderViewModel`, the typed routes and the `NavHost`, with back arrows on non-root screens and the iOS back gesture if it is supported
+- [x] build `LeaveGuard`, one composable helper for screens with a leave-guarded holder: it gives the top-bar back arrow an `onClick` that calls `holder.requestLeave()`, installs a `BackHandler` that calls the same action (Android system back and gesture, iOS edge-swipe), shows the discard dialog while `confirmLeave` is set, and pops the back stack only on `Leave`. The back arrow never pops directly on these screens.
+- [x] connect `LifecycleStartEffect` → `session.onForeground()`, root collection of `deliveredPages`, and `messageText(UiMessage)`
+- [x] replace the placeholder (`APP_TITLE`, `warmUpStore`) with `App(container)`:
   - Android: the container lives in `MyCashbackApplication`; the Activity uses `enableEdgeToEdge()`, `adjustResize` and a DayNight window theme;
   - iOS: `MainViewController()` builds the container with `SystemAppClock` and no screenshot source
-- [ ] keep the launcher name "My Cashback" (`app_name`, `CFBundleDisplayName`) unchanged: it is the brand name and the stated exception to the Russian-only rule
-- [ ] add `verifyNoHardcodedText` and wire it into `check` and `allTests`
-- [ ] update `StoreWiringTest` to build the container through the real iOS factory (lazy opening is still proven)
-- [ ] write `AppShellUiTest` (iOS simulator):
+- [x] keep the launcher name "My Cashback" (`app_name`, `CFBundleDisplayName`) unchanged: it is the brand name and the stated exception to the Russian-only rule
+- [x] add `verifyNoHardcodedText` and wire it into `check` and `allTests`
+- [x] update `StoreWiringTest` to build the container through the real iOS factory (lazy opening is still proven)
+- [x] write `AppShellUiTest` (iOS simulator):
   - the app starts on the overview, and a string from `strings.xml` is displayed (resources load);
   - navigating to the banks list and back with the on-screen back button;
   - the foreground hook runs cleanup with the fake clock
-- [ ] run `./gradlew allTests` and `./gradlew :androidApp:assembleDebug` - must pass before task 14
+- [x] run `./gradlew allTests` and `./gradlew :androidApp:assembleDebug` - must pass before task 14
 
 ### Task 14: Screens
 

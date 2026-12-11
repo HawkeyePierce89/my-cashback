@@ -32,6 +32,7 @@ import ws.karmanov.mycashback.data.StoreError
 import ws.karmanov.mycashback.data.StoreResult
 import ws.karmanov.mycashback.data.StoredRule
 import ws.karmanov.mycashback.ui.app.AppSession
+import ws.karmanov.mycashback.ui.app.LeaveGuarded
 import ws.karmanov.mycashback.ui.common.UiMessage
 import ws.karmanov.mycashback.ui.common.toUiMessage
 import ws.karmanov.mycashback.ui.overview.MonthChoice
@@ -113,7 +114,7 @@ class RuleEditorHolder(
     private val ruleId: RuleId? = null,
     bankName: String? = null,
     month: YearMonth? = null,
-) {
+) : LeaveGuarded {
     /** The inputs that decide [RuleEditorState.dirty]. */
     private data class Inputs(
         val bank: String,
@@ -246,7 +247,7 @@ class RuleEditorHolder(
     fun saveAsNew() = form.update { it.copy(mode = RuleEditorMode.New, originalGone = false) }
 
     /** Every back path: leaves at once without changes, otherwise asks first. */
-    fun requestLeave() {
+    override fun requestLeave() {
         if (snapshot().dirty) {
             form.update { it.copy(confirmLeave = true) }
         } else {
@@ -255,13 +256,13 @@ class RuleEditorHolder(
     }
 
     /** The user agreed to discard the changes. */
-    fun confirmLeave() {
+    override fun confirmLeave() {
         form.update { it.copy(confirmLeave = false) }
         _events.trySend(RuleEditorEvent.Leave)
     }
 
     /** The user chose to keep editing; the input stays. */
-    fun cancelLeave() = form.update { it.copy(confirmLeave = false) }
+    override fun cancelLeave() = form.update { it.copy(confirmLeave = false) }
 
     /** The [RuleEditorState.message] has been shown. */
     fun messageShown() = form.update { it.copy(message = null) }
