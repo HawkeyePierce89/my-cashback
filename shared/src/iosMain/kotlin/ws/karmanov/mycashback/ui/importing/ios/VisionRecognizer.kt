@@ -10,7 +10,6 @@ import kotlinx.cinterop.useContents
 import kotlinx.cinterop.value
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -60,12 +59,14 @@ internal class VisionRecognizer(private val usesLanguageCorrection: Boolean = fa
      * Recognises [data]. Unreadable bytes give [ScreenshotFailure.IMAGE_UNREADABLE], a Vision error
      * gives [ScreenshotFailure.RECOGNITION_FAILED]. Cancelling the caller cancels the running request.
      */
-    suspend fun recognise(data: NSData): RecognitionResult {
-        // Not cancellable: a cancelled withContext would drop the decoded image unreleased (a CGImage
-        // Kotlin never frees). page() checks for cancellation before each tile, inside the finally.
-        val decoded = withContext(NonCancellable + Dispatchers.Default) { ImageDecoding.decode(data) }
-            ?: return RecognitionResult.Failed(ScreenshotFailure.IMAGE_UNREADABLE)
-        return try {
+    suspend fun recognise(data: NSData): RecognitionResult = withContext(Dispatchers.Default) {
+        // The decoded image is created and released inside this one block. A withContext result handed
+        // back to a cancelled caller is dropped, so a CGImage returned from here (Kotlin never frees it)
+        // would leak; a dropped RecognitionResult holds nothing native. page() checks for cancellation
+        // before each tile, inside the finally.
+        val decoded = ImageDecoding.decode(data)
+            ?: return@withContext RecognitionResult.Failed(ScreenshotFailure.IMAGE_UNREADABLE)
+        try {
             RecognitionResult.Page(page(decoded))
         } catch (e: CancellationException) {
             throw e
@@ -103,10 +104,8 @@ internal class VisionRecognizer(private val usesLanguageCorrection: Boolean = fa
                 )
             }
         }
-        return withContext(Dispatchers.Default) {
-            val pixels = CgImagePixels.draw(decoded.image) ?: throw UnreadableImage()
-            OcrPageBuilder.build(decoded.originalWidth, decoded.originalHeight, lines, pixels)
-        }
+        val pixels = CgImagePixels.draw(decoded.image) ?: throw UnreadableImage()
+        return OcrPageBuilder.build(decoded.originalWidth, decoded.originalHeight, lines, pixels)
     }
 
     /** A new reference to the part of [image] that [tile] covers; the caller releases it. */
