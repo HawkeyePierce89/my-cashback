@@ -28,5 +28,6 @@ dependencyResolutionManagement {
     }
 }
 
-// :shared and :androidApp are added once their directories exist (Task 2).
 include(":core")
+include(":shared")
+include(":androidApp")

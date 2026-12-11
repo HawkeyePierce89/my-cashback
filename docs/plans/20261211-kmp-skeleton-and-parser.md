@@ -189,22 +189,24 @@ The core is tested on the JVM and on an iOS simulator target against six real OC
 - Create: `androidApp/build.gradle.kts`, `androidApp/src/main/AndroidManifest.xml`, `androidApp/src/main/kotlin/ws/karmanov/mycashback/MainActivity.kt`, `androidApp/src/main/res/values/strings.xml`
 - Modify: `settings.gradle.kts` (include `:shared` and `:androidApp`), `gradle/libs.versions.toml`
 
-- [ ] create `:shared`:
+- [x] create `:shared`:
   - KMP with `com.android.kotlin.multiplatform.library` (namespace `ws.karmanov.mycashback.shared`, minSdk 26), `iosArm64` and `iosSimulatorArm64`
   - static framework `Shared`
   - Compose runtime, foundation and ui
   - `api(project(":core"))`
   - `kotlin("test")` in commonTest
-- [ ] `App()`: a full-screen centred "My Cashback" text on a plain background; `MainViewController()` wraps it in `ComposeUIViewController`
-- [ ] create `:androidApp`:
+- [x] `App()`: a full-screen centred "My Cashback" text on a plain background; `MainViewController()` wraps it in `ComposeUIViewController`
+- [x] create `:androidApp`:
   - applicationId `ws.karmanov.mycashback`, minSdk 26, compileSdk and targetSdk 37, `compileOptions` and `jvmTarget` 17
+  - result: compileSdk is API 37 with minor level 2 (`android-37.2`) in both `:androidApp` and `:shared`, because the Compose 1.13.0 AARs require compiling against 37.1 or later; targetSdk stays 37
   - label "My Cashback"
   - one launcher activity calling `setContent { App() }`
   - no INTERNET permission
-- [ ] add a common test in `:shared` checking that the app title constant is "My Cashback" (keeps the module under test without a UI test framework)
-- [ ] run `./gradlew :androidApp:dependencyInsight --configuration debugRuntimeClasspath --dependency :core` and confirm that `:core` resolves to its jvm variant without the fallback. If resolution fails, apply the fallback (Android KMP library target on `:core`), and record in the task result and the README module-layout notes that the fallback was needed.
-- [ ] run `./gradlew :androidApp:assembleDebug` and `./gradlew :core:allTests :shared:allTests`; both must pass
-- [ ] check that `:androidApp:dependencies` shows no network, analytics or crash-reporting libraries
+- [x] add a common test in `:shared` checking that the app title constant is "My Cashback" (keeps the module under test without a UI test framework)
+- [x] run `./gradlew :androidApp:dependencyInsight --configuration debugRuntimeClasspath --dependency :core` and confirm that `:core` resolves to its jvm variant without the fallback. If resolution fails, apply the fallback (Android KMP library target on `:core`), and record in the task result and the README module-layout notes that the fallback was needed.
+  - result: `:core` resolves to `jvmRuntimeElements` (`org.gradle.jvm.version` 17, platform type jvm for requested androidJvm); the fallback was not needed
+- [x] run `./gradlew :androidApp:assembleDebug` and `./gradlew :core:allTests :shared:allTests`; both must pass
+- [x] check that `:androidApp:dependencies` shows no network, analytics or crash-reporting libraries
 
 ### Task 3: iOS app
 

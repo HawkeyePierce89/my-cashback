@@ -5,11 +5,19 @@ agp = "9.5.3"
 kotlinxDatetime = "0.8.0"
 kotlinxSerialization = "1.13.0"
 androidxActivityCompose = "1.13.0"
+androidMinSdk = "26"
+# Compose 1.13 AARs require compile API 37.1+; 37.2 is the current stable minor release.
+androidCompileSdk = "37"
+androidCompileSdkMinor = "2"
+androidTargetSdk = "37"
 
 [libraries]
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivityCompose" }
+compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
+compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
+compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
 
 [plugins]
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
